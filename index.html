@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Erst Gebet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Erst Gebet">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="quelle/frueh.js"></script>
+<link rel="modulepreload" href="lib/three.core.js"><link rel="modulepreload" href="lib/three.module.js">
+<style>
+:root{--warm:#ffd195;--ink:#f6efe2;--hof:rgba(0,0,0,.75)}
+.tag{--ink:#1c2416;--hof:rgba(255,246,222,.85)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#000;color-scheme:dark;overflow:hidden;overscroll-behavior:none}
+body{font:17px/1.5 ui-serif,"New York","Iowan Old Style",Georgia,serif;font-variant-numeric:lining-nums;color:var(--ink);-webkit-user-select:none;user-select:none}
+#welt{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;opacity:0;transition:opacity 1.2s}
+.da #welt{opacity:1}
+[hidden]{display:none!important}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;min-height:44px;padding:8px 14px}
+:focus-visible{outline:2px solid var(--warm);outline-offset:3px}
+.schatten{text-shadow:0 0 2px var(--hof),0 0 7px var(--hof),0 0 18px var(--hof);transition:color 1.5s}
+#warten{position:fixed;inset:0;display:grid;place-items:center;margin:0;padding:24px;text-align:center;color:#a89c88;transition:opacity .8s;pointer-events:none}
+.da #warten{opacity:0}#warten button{pointer-events:auto}
+#oben{position:fixed;top:4px;left:6px;right:6px;display:flex;justify-content:space-between;font-size:15px}
+#ton{width:48px;padding:0;display:grid;place-items:center}
+#ton svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 4px var(--hof))}
+#ton[aria-pressed=false] .an{display:none}#ton[aria-pressed=true] .aus{display:none}
+#amlicht{position:fixed;left:0;top:0;width:260px;margin-left:-130px;text-align:center;pointer-events:none;line-height:1.25}
+#amlicht b{display:block;font-weight:500;font-size:21px;overflow-wrap:anywhere}
+#amlicht span{font-size:17px;font-variant-numeric:lining-nums tabular-nums}
+section{position:fixed;left:50%;top:36%;width:min(100% - 40px,420px);transform:translateX(-50%);text-align:center;animation:auf 1.4s both}
+@keyframes auf{from{opacity:0}}
+h1{font-weight:500;font-size:27px;line-height:1.2;margin:0 0 18px;text-wrap:balance}
+input[type=text],input[type=date],textarea{display:block;width:100%;background:rgba(255,240,214,.07);border:0;border-bottom:1.5px solid rgba(255,209,149,.55);border-radius:6px 6px 0 0;padding:12px;font-size:19px;text-align:center;resize:none;outline:0;user-select:text;-webkit-user-select:text}
+input[type=text]:focus,input[type=date]:focus,textarea:focus{border-color:var(--warm);background:rgba(255,240,214,.12)}
+input[type=date]{-webkit-appearance:none;appearance:none;min-height:54px}input[type=date]::-webkit-date-and-time-value{text-align:center}
+::placeholder{color:#a39a8b;opacity:1}
+.knopf{background:var(--warm);color:#2a1b08;border-radius:99px;min-height:54px;padding:12px 30px;font-size:19px;margin-top:22px;transition:transform .15s,opacity .5s}
+.knopf:active{transform:scale(.97)}
+#s-vers{top:33%}
+.worte{color:#cfc4b0;margin:0 0 22px;overflow-wrap:anywhere;max-height:4.6em;overflow:hidden}
+.ar{font:400 31px/1.9 "Geeza Pro","Traditional Arabic","Noto Naskh Arabic","Times New Roman",serif;margin:0 0 8px}
+.de{font-size:19px;margin:0 0 10px;text-wrap:balance}
+small{font-size:14px;color:#b5aa97;display:block}
+.zahlen{display:flex;justify-content:center;gap:10px}
+.zahlen button{width:56px;height:56px;padding:0;border-radius:50%;border:1.5px solid rgba(255,209,149,.6);font-size:22px}
+.zahlen button:active{background:var(--warm);color:#2a1b08}
+#s-gebete small,#s-start small{margin-top:20px;font-size:16px;color:#d8cdb9}
+#unten{position:fixed;left:0;right:0;bottom:62px;text-align:center;pointer-events:none;transition:opacity .9s}
+#unten .knopf{pointer-events:auto;margin:0 0 8px;box-shadow:0 4px 26px rgba(255,190,110,.35)}
+#unten p{margin:0;font-size:16px}
+.still #unten{opacity:0}.still #unten .knopf{pointer-events:none}
+#weg{position:fixed;left:0;right:0;bottom:21%;margin:0;text-align:center;font-size:32px;pointer-events:none;opacity:0;transition:opacity 1.6s}
+#weg.an{opacity:1}
+#hinweis,#meldung{position:fixed;left:20px;right:20px;top:60px;margin:0;text-align:center;font-size:16px;pointer-events:none;opacity:0;transition:opacity 1.2s}
+#hinweis.an,#meldung.an{opacity:1}
+#test{position:fixed;right:8px;bottom:8px;left:8px;display:flex;flex-direction:column;align-items:flex-end;pointer-events:none;font:14px/1.3 system-ui,sans-serif}
+#test>*{pointer-events:auto}
+#test>button{border:1.5px dashed currentColor;border-radius:8px;padding:4px 14px;background:rgba(0,0,0,.42);color:#fff}
+#testfeld{width:100%;max-width:420px;margin-bottom:8px;padding:12px 14px;border:1.5px dashed #fff;border-radius:10px;background:rgba(12,12,12,.86);color:#fff}
+#testfeld label{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#testfeld input{flex:1;height:44px;accent-color:#fff}
+#testfeld div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#testfeld div button{border:1px solid #888;border-radius:8px;padding:6px 4px}
+dialog{border:0;padding:26px 24px;margin:auto;width:min(100% - 32px,400px);background:#14110c;color:#f3ead9;border-radius:14px;font-size:16px;max-height:86vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{font-weight:500;font-size:22px;margin:0 0 12px}
+dialog p{margin:0 0 12px}dialog a{color:var(--warm)}
+dialog .knopf{margin-top:8px;min-height:48px}
+#mehr-knoepfe{display:grid;gap:8px;margin:0 0 16px}
+#mehr-knoepfe button,#frage-nein{border:1.5px solid rgba(255,209,149,.5);border-radius:99px;min-height:48px}
+#mehr-meldung:empty{display:none}#mehr-meldung{color:var(--warm)}
+#installieren{position:fixed;left:12px;right:8px;bottom:4px;display:flex;align-items:center;gap:6px;font-size:14px;line-height:1.3;color:#f6efe2;text-shadow:0 0 2px #000,0 0 7px #000,0 0 14px #000}
+#installieren p{flex:1;margin:0}#install-zu{width:44px;padding:0;font-size:22px}
+#install-ja{border:1.5px solid var(--warm);border-radius:99px}
+@media(max-height:620px){#s-vers{top:26%}section{top:30%}.ar{font-size:25px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="welt" aria-label="Eine kleine Insel mit Wiese, See, Bäumen, Tieren und Bergen. Je heller dein Licht, desto mehr siehst du."></canvas>
+<p id="warten">Einen Moment.</p>
+
+<div id="amlicht" class="schatten" hidden><b id="wer"></b><span id="prozent" hidden></span></div>
+
+<section id="s-name" hidden><form><h1>Wie heißt du?</h1><input type="text" id="name" maxlength="24" autocomplete="off" autocapitalize="words" enterkeyhint="done" aria-label="Dein Name"><button class="knopf">Weiter</button></form></section>
+<section id="s-warum" hidden><form><h1>Warum bist du hier?</h1><textarea id="warum" rows="2" maxlength="200" placeholder="In deinen Worten" aria-label="Deine Antwort"></textarea><button class="knopf">Weiter</button></form></section>
+<section id="s-vers" hidden>
+  <p class="worte" id="worte"></p>
+  <p class="ar" lang="ar" dir="rtl">وَمَا خَلَقْتُ الْجِنَّ وَالْإِنسَ إِلَّا لِيَعْبُدُونِ</p>
+  <p class="de">„Und Ich habe die Ginn und die Menschen nur (dazu) erschaffen, damit sie Mir dienen.“</p>
+  <small>Koran 51:56. Übersetzung: Bubenheim &amp; Elyas, über quran.com</small>
+  <button class="knopf" id="vers-weiter">Weiter</button>
+</section>
+<section id="s-gebete" hidden><h1>Wie viele Gebete betest du gerade sicher?</h1><div class="zahlen"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button></div><small>Damit fängst du an. Das Ziel sind alle 5.</small></section>
+<section id="s-start" hidden><form><h1>Ab wann zählst du?</h1><input type="date" id="start" min="2000-01-01" required aria-label="Dein erster Tag"><small>Dieser Tag ist dein Tag 1.</small><button class="knopf">Los</button></form></section>
+
+<div id="unten" class="schatten" hidden><button class="knopf" id="gebetet">Ich habe gebetet</button><button class="knopf" id="pause-ende" hidden>Pause beenden</button><p id="heute"></p></div>
+<p id="weg" class="schatten" aria-live="polite"></p>
+<p id="hinweis" class="schatten">Zieh mit dem Finger und schau dich um.</p>
+<p id="meldung" class="schatten" role="status"></p>
+<div id="installieren" hidden><p id="install-text"></p><button id="install-ja" hidden>Installieren</button><button id="install-zu" aria-label="Hinweis ausblenden">×</button></div>
+
+<div id="oben" class="schatten" hidden>
+  <button id="zaehler"></button>
+  <button id="ton" aria-label="Ton" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="an" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="aus" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+</div>
+
+<div id="test" hidden>
+  <div id="testfeld" hidden><label for="regler">Test: Helligkeit <input type="range" id="regler" min="5" max="100" step="1" value="5"><output id="reglerwert">5 %</output></label>
+    <div><button id="t-voll">1 voller Tag</button><button id="t-weg">1 Tag vergessen</button><button id="t-neu">Von vorn</button></div></div>
+  <button id="t-auf" aria-expanded="false" aria-controls="testfeld">Test</button>
+</div>
+
+<dialog id="mehr" aria-labelledby="mehr-t">
+  <h2 id="mehr-t">Deine Tage</h2>
+  <p id="mehr-tage"></p>
+  <p id="mehr-meldung" role="status"></p>
+  <div id="mehr-knoepfe"><button id="m-gestern" hidden></button><button id="m-pause">Pause machen</button><button id="m-sichern">Daten sichern</button><button id="m-laden">Daten laden</button><button id="m-loeschen">Alles löschen</button></div>
+  <input type="file" id="datei" accept=".json,application/json" hidden>
+  <h2>Hasanat, ungefähr</h2>
+  <p>Die Zahl zählt nur, wo ein Hadith eine Zahl nennt: 10 je Buchstabe im Koran (<a href="https://sunnah.com/tirmidhi:2910" target="_blank" rel="noopener">Tirmidhi 2910</a>) und 1.000 für 100-mal Tasbih (<a href="https://sunnah.com/muslim:2698" target="_blank" rel="noopener">Muslim 2698</a>).</p>
+  <p>Für Gebete steht hier keine Zahl. Darum bleibt sie in dieser Szene bei 0.</p>
+  <small>Die 3D-Technik ist three.js, MIT-Lizenz, © three.js authors.</small>
+  <button class="knopf" id="mehr-zu">Schließen</button>
+</dialog>
+
+<dialog id="frage" aria-labelledby="frage-t"><h2 id="frage-t"></h2><p id="frage-text"></p><button class="knopf" id="frage-ja"></button> <button id="frage-nein">Abbrechen</button></dialog>
+
+<script src="quelle/regel.js"></script>
+<script type="module" src="quelle/ablauf.js"></script>
+</body>
+</html>
