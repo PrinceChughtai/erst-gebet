@@ -1,11 +1,11 @@
 // Service Worker: Die App laeuft offline. Eine neue Version laedt im Hintergrund und gilt ab dem naechsten Oeffnen.
-const NAME = 'erst-gebet-', V = NAME + 'c06a20768691';
-const DATEIEN = ["icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","./","lib/three.core.js","lib/three.module.js","manifest.webmanifest","quelle/ablauf.js","quelle/formen.js","quelle/frueh.js","quelle/installieren.js","quelle/mischung.js","quelle/regel.js","quelle/speicher.js","quelle/ton.js","quelle/welt.js","toene/grollen.wav","toene/summen.wav","toene/summenhell.wav","toene/wind.wav"];
+const NAME = 'erst-gebet-', V = NAME + '2506812ffc77';
+const DATEIEN = ["icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","./","lib/three.core.js","lib/three.module.js","manifest.webmanifest","quelle/ablauf.js","quelle/formen.js","quelle/frueh.js","quelle/installieren.js","quelle/mischung.js","quelle/regel.js","quelle/speicher.js","quelle/ton.js","quelle/welt.js","toene/grollen.wav","toene/rezitation-hall.wav","toene/rezitation.wav","toene/summen.wav","toene/summenhell.wav","toene/wind.wav"];
 // Andere Apps auf derselben Adresse koennen Speicher leeren. Darum prueft jedes Oeffnen, ob etwas fehlt.
 async function fuelle() {
   const c = await caches.open(V), da = new Set((await c.keys()).map(r => r.url));
   await Promise.all(DATEIEN.filter(d => !da.has(new URL(d, location).href)).map(async d => {
-    const a = await fetch(d + '?v=c06a20768691', { cache: 'reload' }); // ?v: nie eine alte Kopie aus dem Zwischenspeicher des Servers mischen
+    const a = await fetch(d + '?v=2506812ffc77', { cache: 'reload' }); // ?v: nie eine alte Kopie aus dem Zwischenspeicher des Servers mischen
     if (!a.ok) throw Error(d + ' ' + a.status);
     await c.put(d, a);
   }));
