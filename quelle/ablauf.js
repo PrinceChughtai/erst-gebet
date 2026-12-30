@@ -192,8 +192,8 @@ $('warum').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftK
 $('vers-weiter').addEventListener('click', () => zeige('gebete'));
 document.querySelector('.zahlen').addEventListener('click', e => { const n = +e.target.textContent; if (e.target.tagName === 'BUTTON' && n) { Z.ziel = n; zeige('start'); } });
 $('gebetet').addEventListener('click', gebetet);
-// Nach dem Oeffnen darf erst ein Tipp den Ton starten. Auch nach einer Unterbrechung (Anruf) holt ihn der naechste Tipp zurueck
-addEventListener('pointerup', () => { if (d && Z.ton && ton.zustand().lauf !== 'running') ton.an(true); }, true);
+// Nach dem Oeffnen darf erst ein Tipp den Ton starten. Auch nach einer Unterbrechung (Diktat, Anruf) holt ihn der naechste Tipp zurueck. 4 Arten, weil nicht jeder Browser jede als Tipp zaehlt
+for (const art of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(art, e => { if (art === 'keydown' && e.target.matches?.('input,textarea')) return; if (Z.ton && (d || ton.zustand() !== 'aus')) ton.tipp(); }, true);
 $('ton').addEventListener('click', () => { const an = Z.ton = !Z.ton; $('ton').setAttribute('aria-pressed', an); ton.an(an); aendere(x => ({ ...x, ton: an })); });
 $('mehr').addEventListener('close', feiereOffenes);
 for (const k of ['flamme', 'zaehler']) $(k).addEventListener('click', () => { $('mehr-meldung').textContent = ''; stand(); $('mehr').showModal(); $('mehr').scrollTop = 0; });
@@ -231,11 +231,17 @@ $('m-loeschen').addEventListener('click', async () => {
 });
 
 // ---- Testleiste, nur mit ?test=1 ----
-$('t-auf').addEventListener('click', () => { const a = $('testfeld').hidden; $('testfeld').hidden = !a; $('t-auf').setAttribute('aria-expanded', a); $('unten').style.bottom = a ? '256px' : ''; });
+$('t-auf').addEventListener('click', () => { const a = $('testfeld').hidden; $('testfeld').hidden = !a; $('t-auf').setAttribute('aria-expanded', a); tonZeigen(); $('unten').style.bottom = a ? $('testfeld').offsetHeight + 124 + 'px' : ''; }); // erst fuellen, dann messen
 $('regler').addEventListener('input', e => { const licht = +e.target.value; ruhe(); spuren.delete('zahl'); hell(licht); aendere(x => ({ ...x, s: { ...x.s, licht } })); });
 const vollerTag = s => { if (s.heute >= s.ziel) s = ende(s); while (s.heute < s.ziel) s = bete(s); return ende(s); };
 $('t-voll').addEventListener('click', () => setze(x => ({ ...x, s: vollerTag(x.s) }))); $('t-weg').addEventListener('click', () => setze(x => ({ ...x, s: ende({ ...(x.s.heute < x.s.ziel ? x.s : ende(x.s)), heute: 0 }) })));
 $('t-neu').addEventListener('click', () => reihe(async () => { await A.leere(); ankunft(); }));
+$('t-ton').addEventListener('click', () => ton.test(false)); $('t-ton-immer').addEventListener('click', () => ton.test(true));
+let tonUhr = 0, tonZeit = 0;
+function tonZeigen() { // Ton-Anzeige: laeuft nur, solange das Testfeld offen ist
+  clearTimeout(tonUhr); if ($('testfeld').hidden) return; const a = ton.anzeige(), p = ton.pegel(), laeuft = a.uhr > tonZeit; tonZeit = a.uhr; tonUhr = setTimeout(tonZeigen, 500);
+  $('t-stand').textContent = `Ton ${a.an ? 'an' : 'aus'}, Zustand: ${{ running: 'läuft', suspended: 'angehalten', interrupted: 'unterbrochen', closed: 'zu', aus: 'noch nicht gestartet' }[a.lauf] || a.lauf}\nUhr: ${laeuft ? 'läuft' : 'steht'} · Pegel: ${p === null ? '–' : Math.max(-120, Math.round(p)) + ' dB'}\nDateien: ${a.dateien} von ${a.alle} · neu aufgebaut: ${a.neubau}\nSitzung: ${a.sitzung} · ${a.rate} Hz\nLetzter Fehler: ${a.fehler || 'keiner'}`;
+}
 
 // ---- Start ----
 function halt(text) { offline(); $('warten').textContent = text; const k = document.createElement('button'); k.className = 'knopf'; k.textContent = 'Neu laden'; k.addEventListener('click', () => location.reload()); $('warten').append(document.createElement('br'), k); }

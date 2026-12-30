@@ -1,15 +1,15 @@
 // Mischpult der Klang-Ebenen. ton.js spielt damit.
-export const EBENEN = ['wind', 'grollen', 'summen', 'summenhell']; // nur diese Dateien gibt es in toene/. Reihenfolge = Ladefolge, das Duestere zuerst
+export const EBENEN = ['heulen', 'wind', 'grollen', 'summen', 'summenhell']; // nur diese Dateien gibt es in toene/. Reihenfolge = Ladefolge, das Duestere zuerst. Heulen (600 bis 1.100 Hz) hoert man auch am Handy-Lautsprecher
 // ---- Klang-Drehbuch: eine Zeile je Helligkeit, dazwischen gleitet es ----
-const SPALTEN = ['wind', 'filter', 'grollen', 'wasser', 'voegel', 'summen', 'summenhell'];
-const BUCH = [ // hell, Wind, Wind bis Hz, Grollen, Wasser, Voegel, Summen, helles Summen
-  [5,   .22,  420, .17, 0,   0,   0,   0],
-  [20,  .28,  540, .20, .03, 0,   0,   0],
-  [35,  .29,  800, .16, .34, 0,   .06, 0],
-  [50,  .27, 1200, .09, .62, .20, .17, .03],
-  [65,  .24, 1700, .03, .80, .55, .30, .14],
-  [80,  .21, 2200, 0,   .95, .85, .44, .34],
-  [100, .18, 2800, 0,  1.10, 1.1, .58, .74],
+const SPALTEN = ['heulen', 'wind', 'filter', 'grollen', 'wasser', 'voegel', 'summen', 'summenhell'];
+const BUCH = [ // hell, Heulen, Wind, Wind bis Hz, Grollen, Wasser, Voegel, Summen, helles Summen
+  [5,   .37, .22,  420, .17, 0,   0,   0,   0],
+  [20,  .43, .28,  540, .20, .03, 0,   0,   0],
+  [35,  .47, .29,  800, .16, .34, 0,   .14, 0],
+  [50,  .46, .27, 1200, .11, .62, .20, .42, .08],
+  [65,  .40, .24, 1700, .05, .80, .55, .62, .34],
+  [80,  .24, .21, 2200, 0,   .95, .85, .74, .68],
+  [100, .05, .18, 2800, 0,  1.10, 1.1, .80, 1.05],
 ];
 const RAND = .05; // Ueberhang der Schleifen-Dateien
 export function stufe(h) {
@@ -20,10 +20,10 @@ export function stufe(h) {
 export function mischung(k, ziel) {
   const regler = (nach, wert = 0) => { const g = k.createGain(); g.gain.value = wert; g.connect(nach); return g; };
   const bett = regler(ziel, 1), aufgang = regler(bett, 1), klang = {}; let jetzt = stufe(5), vorlesen = 0;
-  const e = { wind: regler(bett, jetzt.wind), grollen: regler(bett, jetzt.grollen), wasser: regler(bett), schwall: regler(bett), summen: regler(aufgang), summenhell: regler(aufgang) };
+  const e = { heulen: regler(bett, jetzt.heulen), wind: regler(bett, jetzt.wind), grollen: regler(bett, jetzt.grollen), wasser: regler(bett), schwall: regler(bett), summen: regler(aufgang), summenhell: regler(aufgang) };
   const filter = k.createBiquadFilter(); filter.type = 'lowpass'; filter.Q.value = .4; filter.frequency.value = jetzt.filter; filter.connect(e.wind);
   const wasser = k.createGain(); wasser.connect(e.wasser); wasser.connect(e.schwall);
-  const ort = { wind: filter, grollen: e.grollen, wasserlang1: wasser, wasserlang2: wasser, summen: e.summen, summenhell: e.summenhell };
+  const ort = { heulen: e.heulen, wind: filter, grollen: e.grollen, wasserlang1: wasser, wasserlang2: wasser, summen: e.summen, summenhell: e.summenhell };
   return {
     klang, vorlesend: () => k.currentTime < vorlesen,
     lade(n, puffer, t = k.currentTime) { // jede Ebene kommt weich dazu, sobald ihre Datei da ist
@@ -33,7 +33,7 @@ export function mischung(k, ziel) {
       for (const [seite, ab] of seiten) { const q = k.createBufferSource(), p = k.createStereoPanner(); q.buffer = puffer; q.loop = true; q.loopStart = RAND; q.loopEnd = puffer.duration - RAND; p.pan.value = seite; q.connect(p).connect(weich); q.start(t, RAND + ab * (puffer.duration - 2 * RAND)); }
     },
     hell(h, t = k.currentTime, traege = .8) {
-      jetzt = stufe(h); for (const n of ['wind', 'grollen', 'wasser', 'summen', 'summenhell']) e[n].gain.setTargetAtTime(jetzt[n], t, traege);
+      jetzt = stufe(h); for (const n of ['heulen', 'wind', 'grollen', 'wasser', 'summen', 'summenhell']) e[n].gain.setTargetAtTime(jetzt[n], t, traege);
       filter.frequency.setTargetAtTime(jetzt.filter, t, traege);
     },
     schwelle(t = k.currentTime) { const g = e.schwall.gain; g.cancelScheduledValues(t); g.setTargetAtTime(.34, t, .7); g.setTargetAtTime(0, t + 3.4, 1.4); }, // eigener Weg, stoert hell() nicht
@@ -45,7 +45,7 @@ export function mischung(k, ziel) {
     },
     lies(puffer, t = k.currentTime) { // Rezitation: genau 1-mal, unveraendert, an allen Reglern vorbei. Alles andere wird dabei leiser
       if (t < vorlesen) return; vorlesen = t + 1.2 + puffer.duration;
-      const g = bett.gain; g.cancelScheduledValues(t); g.setTargetAtTime(.25, t, .4); g.setTargetAtTime(1, vorlesen, 1.2);
+      const g = bett.gain; g.cancelScheduledValues(t); g.setTargetAtTime(.12, t, .4); g.setTargetAtTime(1, vorlesen, 1.2);
       const q = k.createBufferSource(); q.buffer = puffer; q.connect(ziel); q.start(t + 1.2);
     },
   };
