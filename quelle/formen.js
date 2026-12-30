@@ -1,4 +1,4 @@
-// Formen der Welt, alles per Code: Gelaende, Berge, Baeume, Tiere, Pinsel-Texturen. Kein Licht, keine Bewegung.
+// Formen der Welt, alles per Code: Gelaende, Berge, Baeume, Steine, Pinsel-Texturen. Kein Licht, keine Bewegung.
 import * as THREE from '../lib/three.module.js';
 
 // ---- Zufall und Rauschen (immer gleich, damit die Welt immer dieselbe ist) ----
@@ -114,53 +114,7 @@ export function wald() {
   return { laub: geo(b.pos, b.nor, b.idx, { ecke: [b.ecke, 3], art: [b.art, 4] }), stamm: geo(st.pos, st.nor, st.idx), kugeln, staemme };
 }
 
-// ---- Weiche Koerper aus Kapseln (Oberflaechen-Netz), fuer Tiere und Steine ----
-const kapsel = (a, b, r0, r1) => (x, y, z) => {
-  const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], t = klemm(((x - a[0]) * bx + (y - a[1]) * by + (z - a[2]) * bz) / (bx * bx + by * by + bz * bz + 1e-9));
-  return Math.hypot(x - a[0] - bx * t, y - a[1] - by * t, z - a[2] - bz * t) - misch(r0, r1, t);
-};
-const vereint = (teile, k) => (x, y, z) => { let d = 9; for (const f of teile) { const e = f(x, y, z), h = klemm(.5 + .5 * (e - d) / k); d = misch(e, d, h) - k * h * (1 - h); } return d; };
-function netz(f, lo, hi, s) {
-  const n = [0, 1, 2].map(i => Math.ceil((hi[i] - lo[i]) / s) + 1), I = (i, j, k) => i + n[0] * (j + n[1] * k), W = new Float32Array(n[0] * n[1] * n[2]), V = new Int32Array(W.length).fill(-1), pos = [], nor = [], idx = [];
-  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) W[I(i, j, k)] = f(lo[0] + i * s, lo[1] + j * s, lo[2] + k * s);
-  const K = [[0, 0, 0, 1, 0, 0], [0, 1, 0, 1, 1, 0], [0, 0, 1, 1, 0, 1], [0, 1, 1, 1, 1, 1], [0, 0, 0, 0, 1, 0], [1, 0, 0, 1, 1, 0], [0, 0, 1, 0, 1, 1], [1, 0, 1, 1, 1, 1], [0, 0, 0, 0, 0, 1], [1, 0, 0, 1, 0, 1], [0, 1, 0, 0, 1, 1], [1, 1, 0, 1, 1, 1]];
-  for (let k = 0; k < n[2] - 1; k++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) {
-    let c = 0, x = 0, y = 0, z = 0;
-    for (const e of K) { const a = W[I(i + e[0], j + e[1], k + e[2])], b = W[I(i + e[3], j + e[4], k + e[5])]; if (a < 0 !== b < 0) { const t = a / (a - b); x += misch(e[0], e[3], t); y += misch(e[1], e[4], t); z += misch(e[2], e[5], t); c++; } }
-    if (!c) continue;
-    const px = lo[0] + (i + x / c) * s, py = lo[1] + (j + y / c) * s, pz = lo[2] + (k + z / c) * s, e = s * .5; V[I(i, j, k)] = pos.length / 3; pos.push(px, py, pz);
-    const nx = f(px + e, py, pz) - f(px - e, py, pz), ny = f(px, py + e, pz) - f(px, py - e, pz), nz = f(px, py, pz + e) - f(px, py, pz - e), l = Math.hypot(nx, ny, nz) || 1; nor.push(nx / l, ny / l, nz / l);
-  }
-  const vier = (a, b, c, d, um) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; um ? idx.push(a, c, b, a, d, c) : idx.push(a, b, c, a, c, d); };
-  for (let k = 1; k < n[2] - 1; k++) for (let j = 1; j < n[1] - 1; j++) for (let i = 1; i < n[0] - 1; i++) {
-    const a = W[I(i, j, k)] < 0;
-    if (a !== W[I(i + 1, j, k)] < 0) vier(V[I(i, j - 1, k - 1)], V[I(i, j, k - 1)], V[I(i, j, k)], V[I(i, j - 1, k)], !a);
-    if (a !== W[I(i, j + 1, k)] < 0) vier(V[I(i - 1, j, k - 1)], V[I(i - 1, j, k)], V[I(i, j, k)], V[I(i, j, k - 1)], !a);
-    if (a !== W[I(i, j, k + 1)] < 0) vier(V[I(i - 1, j - 1, k)], V[I(i, j - 1, k)], V[I(i, j, k)], V[I(i - 1, j, k)], !a);
-  }
-  return { pos, nor, idx };
-}
-const farbe = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
-const mfarbe = (a, b, t) => a.map((v, i) => misch(v, b[i], klemm(t)));
-function bemalt(m, malen, biege) { const f = [], w = []; for (let i = 0; i < m.pos.length; i += 3) { f.push(...malen(m.pos[i], m.pos[i + 1], m.pos[i + 2], m.nor[i + 1])); w.push(biege ? biege(m.pos[i], m.pos[i + 1], m.pos[i + 2]) : 0); } return geo(m.pos, m.nor, m.idx, { farbe: [f, 3], biege: [w, 1] }); }
-
-export function reh() {
-  const T = [kapsel([-.36, .87, 0], [.28, .85, 0], .165, .17), kapsel([-.1, .82, 0], [.2, .8, 0], .15, .16), kapsel([.3, .92, 0], [.55, 1.28, 0], .125, .062), kapsel([.55, 1.33, 0], [.66, 1.3, 0], .082, .066), kapsel([.66, 1.3, 0], [.82, 1.23, 0], .052, .034), kapsel([-.5, .95, 0], [-.58, .84, 0], .045, .03)];
-  for (const s of [-1, 1]) T.push(kapsel([.26, .78, s * .08], [.27, .46, s * .085], .085, .036), kapsel([.27, .46, s * .085], [.265, .02, s * .085], .034, .024), kapsel([-.36, .82, s * .09], [-.4, .52, s * .095], .13, .045), kapsel([-.4, .52, s * .095], [-.47, .38, s * .095], .04, .03), kapsel([-.47, .38, s * .095], [-.42, .02, s * .095], .03, .024), kapsel([.52, 1.4, s * .05], [.45, 1.5, s * .15], .03, .02));
-  const m = netz(vereint(T, .055), [-.7, -.02, -.3], [.92, 1.6, .3], .032), O = farbe('#a86a38'), D = farbe('#7c4a26'), B = farbe('#ecd9b4'), S = farbe('#2c1d15');
-  return bemalt(m, (x, y, z, ny) => {
-    let c = mfarbe(O, D, weich(.85, 1.02, y) * weich(.5, .2, x) * .8); c = mfarbe(c, B, weich(-.2, -.85, ny) * weich(.55, .7, y) * .9); c = mfarbe(c, D, weich(.4, .05, y) * .5);
-    if (x < -.5 && y > .75) c = mfarbe(c, B, .9); c = mfarbe(c, S, weich(.79, .83, x)); if (y < .06) c = S;
-    if (Math.hypot(x - .63, y - 1.35, Math.abs(z) - .06) < .026) c = S.map(v => v * .4);
-    const f = Math.sin(x * 38 + 2) * Math.sin(y * 34) * Math.sin(z * 30 + 1.5 * Math.sign(z)); if (x < .15 && x > -.45 && y > .84 && f > .5) c = mfarbe(c, B, .75); return c;
-  }, (x, y) => weich(.0, .55, (x - .3) * .57 + (y - .92) * .82) * (x > .2 ? 1 : 0));
-}
-export function schwan() {
-  const T = [kapsel([-.26, .13, 0], [.14, .12, 0], .13, .15), kapsel([-.22, .2, .07], [.08, .2, .09], .09, .12), kapsel([-.22, .2, -.07], [.08, .2, -.09], .09, .12), kapsel([-.36, .2, 0], [-.5, .29, 0], .08, .02),
-    kapsel([.22, .17, 0], [.33, .34, 0], .085, .055), kapsel([.33, .34, 0], [.27, .53, 0], .05, .04), kapsel([.27, .53, 0], [.32, .68, 0], .038, .038), kapsel([.32, .68, 0], [.41, .69, 0], .046, .042), kapsel([.43, .685, 0], [.54, .65, 0], .026, .014)];
-  const m = netz(vereint(T, .04), [-.62, -.08, -.3], [.62, .82, .3], .027), W = farbe('#f4f1e8'), G = farbe('#c9cfd6'), O = farbe('#e08a3c'), S = farbe('#1d1a1c');
-  return bemalt(m, (x, y, z, ny) => { let c = mfarbe(W, G, weich(.2, -.6, ny) * .6 + .25 * weich(.3, .8, Math.sin(x * 40 + Math.abs(z) * 30)) * weich(.05, -.2, x)); if (x > .455 && y > .55) c = O; if (Math.hypot(x - .44, y - .7, Math.abs(z) - .03) < .024) c = S; return c; });
-}
+// ---- Steine ----
 export function stein(saat) {
   const g = new THREE.IcosahedronGeometry(1, 5), p = g.attributes.position, v = new THREE.Vector3(), pos = [], nor = [];
   const R = d => 1 + .55 * (fbm(d.x * 1.3 + saat * 7 + d.z, d.y * 1.4 + saat * 3 - d.z, 3) - .5) + .1 * (fbm(d.x * 5 + saat, d.y * 5 + d.z * 5, 2) - .5);
@@ -170,11 +124,6 @@ export function stein(saat) {
     const n = P(v.clone().addScaledVector(a, e).normalize()).sub(m).cross(P(v.clone().addScaledVector(b, e).normalize()).sub(m)).normalize(); if (n.dot(v) < 0) n.negate(); pos.push(m.x, m.y * .62, m.z); nor.push(n.x, n.y, n.z);
   }
   return geo(pos, nor, null);
-}
-export function vogel() { // zwei Fluegel mit Knick, x = Spannweite
-  const p = [], k = [[0, 0, -.2], [0, 0, .28], [.45, .06, -.16], [.45, .06, .12], [1.05, 0, .16]];
-  for (const s of [-1, 1]) for (const d of [[0, 1, 2], [2, 1, 3], [2, 3, 4]]) for (const i of d) p.push(k[i][0] * s, k[i][1], k[i][2]);
-  p.push(-.07, 0, 0, .07, 0, 0, 0, 0, -.42, -.07, 0, 0, .07, 0, 0, 0, 0, .4); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g;
 }
 
 // ---- Texturen ----

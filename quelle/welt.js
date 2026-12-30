@@ -62,17 +62,11 @@ vec4 fertig(vec3 c, float a){ // weiche Belichtung, dazu feines Korn gegen Strei
 }`;
 const FEST_V = /* glsl */`
 varying vec3 vP, vN; varying vec4 vF;
-#ifdef TIER
-attribute vec3 farbe; attribute float biege; uniform float uBeuge; uniform vec2 uGelenk;
-#endif
 #ifdef INSTANZ
 attribute vec3 iTon;
 #endif
 void main(){
   vec3 p = position, n = normal; vF = vec4(1.);
-  #ifdef TIER
-    vF = vec4(farbe, 1.); float w = uBeuge * biege, c = cos(w), s = sin(w); vec2 q = p.xy - uGelenk; p.xy = uGelenk + vec2(q.x * c + q.y * s, -q.x * s + q.y * c); n.xy = vec2(n.x * c + n.y * s, -n.x * s + n.y * c);
-  #endif
   vec4 P = vec4(p, 1.);
   #ifdef INSTANZ
     P = instanceMatrix * P; n = mat3(instanceMatrix) * n; vF.rgb = iTon;
@@ -102,9 +96,6 @@ void main(){
   #endif
   #ifdef RINDE
     alb = mix(vec3(.10, .062, .036), vec3(.22, .14, .08), texture2D(uRausch, vec2(vP.x + vP.z, vP.y * .25) * .9).a); k = vec3(1., .75, .8);
-  #endif
-  #ifdef TIER
-    alb = vF.rgb * (.9 + .2 * st.a); weich = .55; k = vec3(1., 1., .75 + .25 * smoothstep(-.8, .2, N.y));
   #endif
   vec3 c = beleuchte(alb, N, vP, weich, k);
   #ifndef BERG
@@ -205,8 +196,6 @@ void main(){ if (uSpiegel > .5 && uLicht.y < 0.) discard; float r = length(vU) *
 const FUNKEN_V = /* glsl */`attribute vec4 fu; uniform float uPunkt; varying float vA; void main(){ float t = fract(fu.w + uZeit * (.018 + .02 * fu.y)), w = fu.x * 6.283 + uZeit * .13 * (fu.y - .5); float r = (.35 + fu.z * 1.0) * min(uReich, 7.) * .75; vec3 p = vec3(uLicht.x + cos(w) * r, .55 + t * (1.4 + fu.y * 2.2), uLicht.z + sin(w) * r);
   vA = smoothstep(0., .2, t) * smoothstep(1., .6, t) * (.35 + .65 * sin(uZeit * 1.3 + fu.x * 60.) * .5 + .3) * pow(uSchatten, 4.); vec4 q = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * q; gl_PointSize = uPunkt * (.5 + fu.y) / -q.z; }`;
 const FUNKEN_F = /* glsl */`varying float vA; void main(){ float r = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(1., .72, .38) * exp(-r * r * 5.) * vA * .7, 1.); }`;
-const VOGEL_V = /* glsl */`attribute vec4 vo; varying vec3 vP; void main(){ float w = vo.x + uZeit * .05 * vo.w, sch = sin(uZeit * 5.2 + vo.x * 50.) * smoothstep(-.2, .5, sin(uZeit * .55 + vo.x * 9.)); vec3 p = position; p.y += abs(p.x) * sch * .55; float c = cos(w), s = sin(w); vec3 q = vec3(p.x * c - p.z * s * sign(vo.w), p.y, p.x * s + p.z * c * sign(vo.w)) * .62; vP = q + vec3(c * vo.z, vo.y + sin(uZeit * .3 + vo.x * 7.) * .5, s * vo.z - 14.); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`;
-const VOGEL_F = /* glsl */`varying vec3 vP; void main(){ gl_FragColor = fertig(dunst(beleuchte(vec3(.32, .33, .37), vec3(0., .4, 0.), vP, .9, vec3(1., .5, 1.)), vP), 1.); }`;
 
 const FLAMME_V = /* glsl */`uniform vec3 uOrt; varying vec2 vU; void main(){ vU = position.xy; vec3 v = normalize(vec3(cameraPosition.x - uOrt.x, 0., cameraPosition.z - uOrt.z)), p = uOrt + vec3(v.z, 0., -v.x) * position.x * .5 + vec3(0., position.y * .5 + .28, 0.); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`;
 const FLAMME_F = /* glsl */`varying vec2 vU; void main(){ vec2 q = vec2(vU.x * 2.1, vU.y * .8 + .25); float y = q.y + .1, n = texture2D(uRausch, vec2(q.x * .16, y * .16 - uZeit * .16)).r - .5, n2 = texture2D(uRausch, vec2(q.x * .33 + .4, y * .3 - uZeit * .29)).b - .5, x = q.x + (n * 1.1 + n2 * .5) * y, br = .62 * pow(clamp(1. - y, 0., 1.), .75) * smoothstep(-.05, .16, y), f = smoothstep(br, br * .25, abs(x)) * smoothstep(1., .55, y + n * .7);
@@ -244,10 +233,6 @@ export function bauWelt(canvas, { ruhig = false } = {}) {
   { const ort = [], ton = [], T = ['#fbf6ea', '#fbf6ea', '#f3cf62', '#b9a4e0', '#f0a58c'].map(h => new THREE.Color(h)); for (let i = 0; i < 900; i++) { const w = zu() * 6.283, r = 1 + Math.pow(zu(), .7) * 11, x = Math.cos(w) * r, y = Math.sin(w) * r, h = F.hoehe(x, y), d = F.fbm(x * .5 + 60, y * .5 + 60, 2); if (h < .25 || d < .5) continue; const c = T[(F.fbm(x * .3 + 5, y * .3, 2) * 9 | 0) % 5]; ort.push(x, h + .17 + .16 * zu(), y, .045 + .03 * zu()); ton.push(c.r, c.g, c.b); }
     dazu(inst(new THREE.PlaneGeometry(2, 2), ort.length / 4, { ort: [ort, 4], ton: [ton, 3] }), stoff(BLUME_V, BLUME_F), 1); }
   { const o = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 20, .3, 5.75).rotateX(-Math.PI / 2), fest('STEIN', {}, true), 13), m = new THREE.Matrix4(), t = [], q = new THREE.Quaternion(), A = new THREE.Vector3(0, 1, 0); for (let i = 0; i < 13; i++) { const l = i < 7, r = .13 + .13 * zu(); m.compose(new THREE.Vector3((l ? -2.7 : 3.2) + (zu() - .5) * 1.7, .012 + i * .0005, (l ? 5.0 : 5.6) + (zu() - .5) * 1.8), q.setFromAxisAngle(A, zu() * 6), new THREE.Vector3(r, 1, r)); o.setMatrixAt(i, m); t.push(.7, 1.5, .8); } o.geometry.setAttribute('iTon', new THREE.InstancedBufferAttribute(new Float32Array(t), 3)); o.frustumCulled = false; o.renderOrder = 6; o.layers.set(1); szene.add(o); }
-  // Tiere: Rehe, Schwaene, Voegel
-  const tier = (g, x, y, zz, w, s, gelenk) => { const u = { uBeuge: { value: 0 }, uGelenk: { value: new THREE.Vector2(...gelenk) } }, o = dazu(g, fest('TIER', u)); o.position.set(x, y, zz); o.rotation.y = w; o.scale.setScalar(s); return { o, u }; };
-  const rg = F.reh(), sg = F.schwan(), rehe = [[2.0, -3.5, 2.85, 1, 0], [-2.0, -5.2, .35, .92, 3], [1.35, -4.3, 2.3, .62, 5.2]].map(([x, zz, w, s, ph]) => ({ ...tier(rg, x, F.hoehe(x, zz) - .02, zz, w, s, [.3, .92]), ph })), schwaene = [[0, .95], [.55, .8]].map(([ph, s]) => ({ ...tier(sg, 0, 0, 0, 0, s, [0, 0]), ph }));
-  { const vo = []; for (let i = 0; i < 9; i++) vo.push(-1.6 + i * .11 + zu() * .1, 9 + 4 * zu() + i * .3, 22 + 6 * zu(), i % 4 === 3 ? 1.1 : 1); dazu(inst(F.vogel(), 9, { vo: [vo, 4] }), stoff(VOGEL_V, VOGEL_F)); }
   // Wasser mit echtem Spiegelbild
   const bild = new THREE.WebGLRenderTarget(4, 4, { samples: 2 }), gr = new THREE.Vector2();
   dazu(new THREE.CircleGeometry(105, 48).rotateX(-Math.PI / 2), stoff('varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', WASSER_F, { uBild: { value: bild.texture }, uGroesse: { value: gr } }, { transparent: true, depthWrite: true }), 1, 5);
@@ -271,10 +256,6 @@ export function bauWelt(canvas, { ruhig = false } = {}) {
     const s = 1 - Math.pow(1 - an, 2.2); U.uLicht.value.copy(LICHT_ORT); U.uLicht.value.y += (1 - s) * 7.5 + Math.sin(U.uZeit.value * .8) * .05;
     sch.uStark.value = .5 + 1.1 * Math.min(1, U.uReich.value / 9) * (1 - Math.max(0, h - 80) / 28); sch.uGross.value = 2.4 + Math.min(2.2, U.uReich.value * .22);
   }
-  function tiere(t) {
-    for (const { o, u, ph } of rehe) { const c = Math.sin(t * .16 + ph * 1.7), k = F.weich(-.15, .3, c); u.uBeuge.value = -.12 * Math.sin(t * .5 + ph) * (1 - k) + 1.45 * k + .05 * Math.sin(t * 2.4) * k; o.scale.y = o.scale.x * (1 + .006 * Math.sin(t * 1.5 + ph)); }
-    for (const { o, ph } of schwaene) { const w = t * .035 + ph + 2.6, x = .45 + Math.cos(w) * 1.7, y = 4.5 + Math.sin(w) * 1.15; o.position.set(x, -.015 + .008 * Math.sin(t * 1.1 + ph * 5), y); o.rotation.y = Math.atan2(-Math.cos(w) * 1.15, -Math.sin(w) * 1.7); }
-  }
   // ---- Kamera: um den Blickpunkt drehen, nie unter die Insel ----
   function kamera() {
     const r = wirk.weit, x = wirk.zx + Math.sin(wirk.dreh) * Math.cos(wirk.neig) * r, zz = wirk.zz + Math.cos(wirk.dreh) * Math.cos(wirk.neig) * r, y = Math.max(wirk.zy - .15 * F.weich(4, 9, r) + Math.sin(wirk.neig) * r, Math.max(0, F.hoehe(x, zz)) + wirk.tief);
@@ -287,7 +268,7 @@ export function bauWelt(canvas, { ruhig = false } = {}) {
   let dicht = Math.min(2, window.devicePixelRatio || 1), bb = 0, hh = 0;
   function mass() { const b = canvas.clientWidth, h = canvas.clientHeight; if (!b || !h) return; if (b !== bb || h !== hh || gl.getPixelRatio() !== dicht) { bb = b; hh = h; gl.setPixelRatio(dicht); gl.setSize(b, h, false); gl.getDrawingBufferSize(gr); bild.setSize(gr.x >> 1, gr.y >> 1); kam.aspect = b / h; kam.fov = b < h ? 58 : 46; kam.updateProjectionMatrix(); pu.uPunkt.value = gr.y * .11; } }
   function zeichne() {
-    mass(); farben(); tiere(U.uZeit.value); kamera();
+    mass(); farben(); kamera();
     U.uSpiegel.value = 1; gl.setRenderTarget(bild); gl.render(szene, spk); U.uSpiegel.value = 0; gl.setRenderTarget(null); gl.render(szene, kam);
   }
   // ---- Lauf: hoechstens 30 Bilder/s, Pause im Hintergrund, bei "Bewegung reduzieren" nur bei Aenderung ----
