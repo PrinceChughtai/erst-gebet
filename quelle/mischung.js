@@ -1,5 +1,5 @@
 // Mischpult der Klang-Ebenen. ton.js spielt damit.
-export const EBENEN = ['summen', 'summenhell']; // nur diese Dateien gibt es in toene/. Reihenfolge = Ladefolge
+export const EBENEN = ['wind', 'grollen', 'summen', 'summenhell']; // nur diese Dateien gibt es in toene/. Reihenfolge = Ladefolge, das Duestere zuerst
 // ---- Klang-Drehbuch: eine Zeile je Helligkeit, dazwischen gleitet es ----
 const SPALTEN = ['wind', 'filter', 'grollen', 'wasser', 'voegel', 'summen', 'summenhell'];
 const BUCH = [ // hell, Wind, Wind bis Hz, Grollen, Wasser, Voegel, Summen, helles Summen

@@ -34,7 +34,8 @@ const aendere = fn => reihe(async () => {
 }, 'Das ließ sich nicht speichern. Versuch es noch einmal.');
 const frisch = () => reihe(async () => { // neuer Tag oder Aenderung in einem anderen Fenster
   if (!d || !frei) return; const x = await lade(); if (!x) return location.reload();
-  if (JSON.stringify(x) === JSON.stringify(d)) return; d = x; ruhe(); stand(); zaehle(d.s.licht);
+  if (!frei || JSON.stringify(x) === JSON.stringify(d)) return; d = x; // !frei: waehrend des Lesens kam ein Gebet dazwischen
+  ruhe(); stand(); zaehle(d.s.licht);
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) frisch(); });
 setInterval(() => { if (d && !document.hidden && heute() !== d.tag) frisch(); }, 30000);
@@ -88,10 +89,10 @@ const einrichten = start => reihe(async () => {
 }, 'Das ließ sich nicht speichern. Versuch es noch einmal.');
 async function gebetet() {
   if (!frei || !d || d.pause) return;
-  frei = false; let neues = false;
+  frei = false; let neues = false; document.body.classList.add('still'); // sofort sichtbar, dass der Tipp ankam
   await aendere(x => { const n = S.gebet(x, heute()); neues = n.s.heute > x.s.heute; return n; }); // erst sicher speichern, dann feiern
-  if (!neues || !d) { frei = true; if (d) { stand(); zaehle(d.s.licht); } return; }
-  uhrenAus(); $('hinweis').classList.remove('an'); document.body.classList.add('still'); ton.schwelle();
+  if (!neues || !d) { ruhe(); if (d) { stand(); zaehle(d.s.licht); } return; }
+  uhrenAus(); $('hinweis').classList.remove('an'); ton.schwelle();
   if (!ruhig) gleite('welle', 4200, t => W.z.welle = t === 1 ? 0 : 1 - (1 - t) ** 1.6);
   zaehle(d.s.licht, () => { stand(); $('weg').textContent = 'Leg es weg.'; $('weg').classList.add('an'); spaeter(7000, ruhe); });
 }
