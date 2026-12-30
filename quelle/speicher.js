@@ -1,7 +1,7 @@
 // Speicher und echte Tage. Alles bleibt auf diesem Geraet (IndexedDB). Die Licht-Regel selbst steht in regel.js.
-/* global Regel */
-const APP = 'erst-gebet', V = 1; // V = Aufbau des Stands. Bei neuem Aufbau: V + 1 und unten einen Schritt in UMZUG
-const UMZUG = {}; // z. B. { 1: d => ({ ...d, v: 2, neuesFeld: 0 }) } bringt Stand 1 auf Stand 2. Alte Schritte nie entfernen
+import { bete, ende, NULL, umzugSerie } from './serie.js';
+const APP = 'erst-gebet', V = 2; // V = Aufbau des Stands. Bei neuem Aufbau: V + 1 und unten einen Schritt in UMZUG
+const UMZUG = { 1: umzugSerie }; // { 1: … } bringt Stand 1 auf Stand 2. Alte Schritte nie entfernen
 export function umzug(d, schritte = UMZUG, ziel = V) {
   while (d.v < ziel) d = schritte[d.v](d);
   if (d.v !== ziel) throw Error('Stand ist neuer als die App');
@@ -9,10 +9,9 @@ export function umzug(d, schritte = UMZUG, ziel = V) {
 }
 export const tagVon = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; // Ortszeit
 const nr = tag => { const [j, m, t] = tag.split('-').map(Number); return Date.UTC(j, m - 1, t) / 864e5; }; // ganze Tage, Sommerzeit egal
-const ende = (s, pause) => pause ? { ...s, heute: 0 } : Regel.tagEnde(s); // Pause: Licht und Folge bleiben stehen
 
 // start = "Ab wann zaehlst du?". Er bewegt nur die Tageszahl. Gebete, Licht und Folge beginnen immer heute, darum gestern: null
-export const beginn = ({ name = '', warum = '', ton = true, s, start }, heute) => ({ v: V, name, warum, ton, s, start: start && start < heute ? start : heute, tag: heute, pause: false, gestern: null });
+export const beginn = ({ name = '', warum = '', ton = true, s, start }, heute) => ({ v: V, name, warum, ton, s: { ...NULL, ...s }, start: start && start < heute ? start : heute, tag: heute, pause: false, gestern: null, riss: false }); // riss = Serie gerissen, der Satz dazu steht noch aus
 export const tagZahl = (d, heute) => Math.max(1, nr(heute) - nr(d.start) + 1);
 
 // Holt alle vergangenen Tage nach. gestern = Stand am Abend des letzten Tages, vor dem Abzug (zum Nachtragen)
@@ -22,18 +21,19 @@ export function nachrechnen(d, heute) {
   if (n <= 0) return d; // gleicher Tag oder Reise nach Westen
   let s = d.s, abend = s;
   for (let i = 0; i < Math.min(n, 5000); i++) { abend = s; s = ende(s, d.pause); }
-  return { ...d, s, tag: heute, gestern: { s: abend, pause: d.pause } };
+  return { ...d, s, tag: heute, gestern: { s: abend, pause: d.pause }, riss: d.riss || (d.s.reihe > 0 && !s.reihe) };
 }
-export const gebet = (d, heute) => { d = nachrechnen(d, heute); return d.pause ? d : { ...d, s: Regel.gebet(d.s) }; };
+export const gebet = (d, heute) => { d = nachrechnen(d, heute); return d.pause ? d : { ...d, s: bete(d.s) }; };
 export const pause = (d, an, heute) => ({ ...nachrechnen(d, heute), pause: an });
 export const offenGestern = d => d.gestern ? d.gestern.s.ziel - d.gestern.s.heute : 0;
 export function nachtragen(d, heute) {
   d = nachrechnen(d, heute);
   if (!offenGestern(d)) return d;
-  const abend = Regel.gebet(d.gestern.s);
+  const abend = bete(d.gestern.s);
   let s = ende(abend, d.gestern.pause);
-  for (let i = 0; i < d.s.heute; i++) s = Regel.gebet(s); // die Gebete von heute noch einmal obendrauf
-  return { ...d, s, gestern: { ...d.gestern, s: abend } };
+  for (let i = 0; i < d.s.heute; i++) s = bete(s); // die Gebete von heute noch einmal obendrauf
+  s = { ...s, festGebete: Math.max(s.festGebete, d.s.festGebete), festTage: Math.max(s.festTage, d.s.festTage) }; // heute Gefeiertes nicht noch einmal
+  return { ...d, s, gestern: { ...d.gestern, s: abend }, riss: false };
 }
 
 // ---- Sichern und Laden als Datei ----
@@ -42,12 +42,12 @@ function pruefeStand(s) {
   const ganz = (x, von, bis) => { if (!Number.isInteger(x) || x < von || x > bis) throw Error('Zahl'); return x; };
   if (!s || !Number.isFinite(s.licht) || s.licht < 5 || s.licht > 100) throw Error('Licht');
   const ziel = ganz(s.ziel, 1, 5);
-  return { licht: s.licht, ziel, heute: ganz(s.heute, 0, ziel), folge: ganz(s.folge, 0, 1e6), tage: ganz(s.tage, 0, 1e6), hasanat: ganz(s.hasanat, 0, 1e12) };
+  return { licht: s.licht, ziel, heute: ganz(s.heute, 0, ziel), folge: ganz(s.folge, 0, 1e6), tage: ganz(s.tage, 0, 1e6), hasanat: ganz(s.hasanat, 0, 1e12), ...Object.fromEntries(Object.keys(NULL).map(k => [k, ganz(s[k], 0, 1e7)])) };
 }
 export function pruefe(d) {
   if (!d || typeof d.name !== 'string' || typeof d.warum !== 'string') throw Error('Text');
   if (!istTag(d.tag) || !istTag(d.start)) throw Error('Tag');
-  return { v: V, name: d.name.slice(0, 24), warum: d.warum.slice(0, 200), ton: d.ton !== false, s: pruefeStand(d.s), start: d.start < d.tag ? d.start : d.tag, tag: d.tag, pause: d.pause === true, gestern: d.gestern ? { s: pruefeStand(d.gestern.s), pause: d.gestern.pause === true } : null };
+  return { v: V, name: d.name.slice(0, 24), warum: d.warum.slice(0, 200), ton: d.ton !== false, s: pruefeStand(d.s), start: d.start < d.tag ? d.start : d.tag, tag: d.tag, pause: d.pause === true, gestern: d.gestern ? { s: pruefeStand(d.gestern.s), pause: d.gestern.pause === true } : null, riss: d.riss === true };
 }
 // eintraege: Liste aus { tag, art, wert }. Je Tag und Art gibt es genau 1 Eintrag, mehrere Werte liegen als Liste in wert
 export const packen = (stand, eintraege = []) => JSON.stringify({ app: APP, stand, eintraege }, null, 1);

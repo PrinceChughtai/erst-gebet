@@ -3,6 +3,8 @@ import { bauWelt } from './welt.js';
 import { ton } from './ton.js';
 import * as S from './speicher.js';
 import { installHinweis, offline } from './installieren.js';
+import { bete, ende, erreicht, faellig, gefeiert, naechste } from './serie.js';
+import { flamme, kraft } from './flamme.js';
 
 /* global Regel */ // kommt aus regel.js
 const $ = id => document.getElementById(id);
@@ -20,6 +22,7 @@ function gleite(name, ms, fn, dann) { spuren.set(name, { t: 0, ms: Math.max(1, m
 function jedesBild(s) {
   for (const [n, a] of spuren) { a.t = Math.min(1, a.t + s * 1000 / a.ms); a.fn(a.t); if (a.t === 1 && spuren.get(n) === a) { spuren.delete(n); a.dann?.(); } }
   const [x, y] = W.punkt(); $('amlicht').style.transform = `translate(${x.toFixed(1)}px,${(y + 24).toFixed(1)}px)`;
+  brenne(s);
 }
 const heben = (auf, ms = 2600) => { const von = W.z.heben; gleite('heben', ruhig ? 1 : ms, t => W.z.heben = von + (auf - von) * weich(t)); };
 let uhren = []; const spaeter = (ms, fn) => uhren.push(setTimeout(fn, ms)), uhrenAus = () => { uhren.forEach(clearTimeout); uhren = []; };
@@ -35,7 +38,7 @@ const aendere = fn => reihe(async () => {
 const frisch = () => reihe(async () => { // neuer Tag oder Aenderung in einem anderen Fenster
   if (!d || !frei) return; const x = await lade(); if (!x) return location.reload();
   if (!frei || JSON.stringify(x) === JSON.stringify(d)) return; d = x; // !frei: waehrend des Lesens kam ein Gebet dazwischen
-  ruhe(); stand(); zaehle(d.s.licht);
+  ruhe(); stand(); zaehle(d.s.licht); rissSatz();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) frisch(); });
 setInterval(() => { if (d && !document.hidden && heute() !== d.tag) frisch(); }, 30000);
@@ -51,10 +54,49 @@ function stand() {
   if (!d) return;
   const { s } = d, fertig = s.heute >= s.ziel;
   $('zaehler').textContent = `Tag ${S.tagZahl(d, heute()).toLocaleString('de-DE')} · ca. ${s.hasanat.toLocaleString('de-DE')} Hasanat`;
+  $('flamme-zahl').textContent = s.reihe.toLocaleString('de-DE'); $('flamme').setAttribute('aria-label', `Deine Serie: ${worte('gebete', s.reihe)}, ${worte('tage', s.folge)}. Öffnen`); erfolge(s);
   $('mehr-tage').textContent = `Du zählst seit dem ${d.start.split('-').reverse().join('.')}. Insgesamt: ${s.tage}. In Folge: ${s.folge}. Ein Tag zählt insgesamt, wenn du mindestens 1 Gebet einträgst. In Folge zählt er, wenn du dein Ziel erreichst.`;
   $('heute').textContent = d.pause ? 'Pause. Dein Licht bleibt stehen.' : `${s.heute} von ${s.ziel} heute` + (s.ziel < 5 ? '. Das Ziel sind alle 5.' : '');
   $('gebetet').hidden = fertig || d.pause; $('pause-ende').hidden = !d.pause; $('m-pause').textContent = d.pause ? 'Pause beenden' : 'Pause machen';
   const offen = S.offenGestern(d); $('m-gestern').hidden = !offen; $('m-gestern').textContent = `1 Gebet von gestern nachtragen (${offen} offen)`;
+}
+// ---- Serie: Flamme, Meilensteine, Erreichtes ----
+const f1 = flamme($('flamme-bild'), 28, 40), f2 = flamme($('feier-bild'), 60, 84); let brennt = 0, gemalt = '';
+function brenne(s) { // im Takt der Welt. Bei "Bewegung reduzieren" nur 1 Bild je Serie
+  if (!d || $('oben').hidden) return;
+  const gross = $('feier').classList.contains('an'), k = kraft(d.s.reihe), jetzt = `${d.s.reihe} ${gross}`;
+  if (ruhig) { if (jetzt === gemalt) return; brennt = 2; } else brennt += s;
+  gemalt = jetzt; f1(brennt, k); if (gross) f2(brennt + 5, Math.max(.75, k));
+}
+const EINHEIT = { gebete: ['Gebet in Folge', 'Gebete in Folge'], tage: ['voller Tag', 'volle Tage in Folge'] }, tausend = n => n.toLocaleString('de-DE');
+const einheit = (art, n) => EINHEIT[art][+(n !== 1)], worte = (art, n) => `${tausend(n)} ${einheit(art, n)}`;
+const bau = (art, klasse, text = '') => { const e = document.createElement(art); e.className = klasse; e.textContent = text; return e; };
+let feierUhr, feierDann;
+function feiere(neu, dann) { // 1 Pop-up, auch wenn 2 Meilensteine zusammenfallen
+  const da = ['gebete', 'tage'].filter(a => neu[a]); if (!da.length) { dann?.(); return; }
+  feierDann = dann; $('feier-text').replaceChildren(...da.map(a => { const p = bau('p', ''); p.append(bau('b', '', tausend(neu[a])), ' ' + einheit(a, neu[a])); return p; }));
+  $('feier').classList.add('an'); document.body.classList.add('feiert'); clearTimeout(feierUhr); feierUhr = setTimeout(feierEnde, 4300);
+}
+function feierEnde() { if (!$('feier').classList.contains('an')) return; clearTimeout(feierUhr); $('feier').classList.remove('an'); document.body.classList.remove('feiert'); const f = feierDann; feierDann = null; f?.(); }
+$('feier').addEventListener('click', feierEnde);
+async function feiereOffenes() { // nach dem Nachtragen, sobald der Dialog zu ist
+  let neu = {}; if (!d || !Object.values(faellig(d.s)).some(Boolean)) return;
+  if (await aendere(x => { neu = faellig(x.s); return { ...x, s: gefeiert(x.s) }; })) feiere(neu);
+}
+function erfolge(s) {
+  const teil = (art, jetzt, laengste) => {
+    const ziel = naechste(art, jetzt), e = bau('div', 'serie'), kopf = bau('p', 'kopf'), balken = bau('div', 'balken'), voll = bau('i', '');
+    kopf.append(bau('b', '', tausend(jetzt)), ' ' + einheit(art, jetzt)); voll.style.width = jetzt / ziel * 100 + '%'; balken.append(voll);
+    const marken = bau('p', 'marken'); for (const m of erreicht(art, laengste).slice(-9)) marken.append(bau('span', '', tausend(m)));
+    e.append(kopf, balken, bau('small', '', `Nächster Meilenstein: ${tausend(ziel)}. Längste Serie: ${tausend(laengste)}.`)); if (marken.childNodes.length) { marken.prepend('Erreicht: '); e.append(marken); }
+    return e;
+  };
+  $('erfolge').replaceChildren(teil('gebete', s.reihe, s.maxReihe), teil('tage', s.folge, s.maxFolge), bau('p', 'gesamt', `Gebete gesamt: ${tausend(s.gebete)}`));
+}
+function rissSatz() {
+  if (!d?.riss) return;
+  const n = d.s.gebete; uhrenAus(); $('hinweis').classList.remove('an');
+  meldung(`Heute beginnt eine neue Serie, und ${n === 1 ? 'dein 1 Gebet bleibt' : `deine ${tausend(n)} Gebete bleiben`}.`); aendere(x => ({ ...x, riss: false }));
 }
 function zeige(schritt) {
   Z.schritt = schritt;
@@ -80,7 +122,7 @@ function ankunft() {
   W.z.welle = 0; W.z.dreh = W.wirk.dreh = 0; W.z.neig = W.wirk.neig = .13; W.z.weit = W.wirk.weit = 9.6; zeige('ankunft'); spuren.delete('heben'); W.z.heben = .25; W.z.ankunft = 0;
   gleite('ankunft', ruhig ? 600 : 7000, t => W.z.ankunft = ruhig ? 1 : weich(t), () => zeige('name'));
 }
-function hinein() { Z = { ...Z, name: d.name, warum: d.warum, ton: d.ton }; $('ton').setAttribute('aria-pressed', Z.ton); zeige('welt'); }
+function hinein() { Z = { ...Z, name: d.name, warum: d.warum, ton: d.ton }; $('ton').setAttribute('aria-pressed', Z.ton); zeige('welt'); rissSatz(); }
 const einrichten = start => reihe(async () => {
   const da = await lade(); // schon in einem anderen Fenster eingerichtet? Dann nie ueberschreiben
   if (da) d = da; else { const n = S.beginn({ name: Z.name, warum: Z.warum, ton: Z.ton, s: Regel.neu(Z.ziel), start }, heute()); await A.schreib('stand', n); d = n; }
@@ -89,12 +131,12 @@ const einrichten = start => reihe(async () => {
 }, 'Das ließ sich nicht speichern. Versuch es noch einmal.');
 async function gebetet() {
   if (!frei || !d || d.pause) return;
-  frei = false; let neues = false; document.body.classList.add('still'); // sofort sichtbar, dass der Tipp ankam
-  await aendere(x => { const n = S.gebet(x, heute()); neues = n.s.heute > x.s.heute; return n; }); // erst sicher speichern, dann feiern
+  frei = false; let neues = false, fest = {}; document.body.classList.add('still'); // sofort sichtbar, dass der Tipp ankam
+  await aendere(x => { const n = S.gebet(x, heute()); neues = n.s.heute > x.s.heute; if (!neues) return n; fest = faellig(n.s); return { ...n, s: gefeiert(n.s), riss: false }; }); // erst sicher speichern, dann feiern
   if (!neues || !d) { ruhe(); if (d) { stand(); zaehle(d.s.licht); } return; }
   uhrenAus(); $('hinweis').classList.remove('an'); ton.schwelle();
   if (!ruhig) gleite('welle', 4200, t => W.z.welle = t === 1 ? 0 : 1 - (1 - t) ** 1.6);
-  zaehle(d.s.licht, () => { stand(); $('weg').textContent = 'Leg es weg.'; $('weg').classList.add('an'); spaeter(7000, ruhe); });
+  zaehle(d.s.licht, () => { stand(); feiere(fest, () => { $('weg').textContent = 'Leg es weg.'; $('weg').classList.add('an'); spaeter(7000, ruhe); }); });
 }
 async function setze(fn) { if (!await aendere(fn)) return; ruhe(); spuren.delete('zahl'); stand(); zaehle(d.s.licht); }
 
@@ -110,7 +152,9 @@ $('gebetet').addEventListener('click', gebetet);
 // Nach dem Oeffnen darf erst ein Tipp den Ton starten. Auch nach einer Unterbrechung (Anruf) holt ihn der naechste Tipp zurueck
 addEventListener('pointerup', () => { if (d && Z.ton && ton.zustand().lauf !== 'running') ton.an(true); }, true);
 $('ton').addEventListener('click', () => { const an = Z.ton = !Z.ton; $('ton').setAttribute('aria-pressed', an); ton.an(an); aendere(x => ({ ...x, ton: an })); });
-$('zaehler').addEventListener('click', () => { $('mehr-meldung').textContent = ''; stand(); $('mehr').showModal(); $('mehr').scrollTop = 0; }); $('mehr-zu').addEventListener('click', () => $('mehr').close());
+$('mehr').addEventListener('close', feiereOffenes);
+for (const k of ['flamme', 'zaehler']) $(k).addEventListener('click', () => { $('mehr-meldung').textContent = ''; stand(); $('mehr').showModal(); $('mehr').scrollTop = 0; });
+$('mehr-zu').addEventListener('click', () => $('mehr').close());
 $('welt').addEventListener('pointerdown', () => { $('hinweis').classList.remove('an'); });
 
 // ---- Dialog: nachtragen, Pause, sichern, laden, loeschen ----
@@ -145,7 +189,8 @@ $('m-loeschen').addEventListener('click', async () => {
 // ---- Testleiste, nur mit ?test=1 ----
 $('t-auf').addEventListener('click', () => { const a = $('testfeld').hidden; $('testfeld').hidden = !a; $('t-auf').setAttribute('aria-expanded', a); $('unten').style.bottom = a ? '196px' : ''; });
 $('regler').addEventListener('input', e => { const licht = +e.target.value; ruhe(); spuren.delete('zahl'); hell(licht); aendere(x => ({ ...x, s: { ...x.s, licht } })); });
-$('t-voll').addEventListener('click', () => setze(x => ({ ...x, s: Regel.vollerTag(x.s) }))); $('t-weg').addEventListener('click', () => setze(x => ({ ...x, s: Regel.vergessen(x.s) })));
+const vollerTag = s => { if (s.heute >= s.ziel) s = ende(s); while (s.heute < s.ziel) s = bete(s); return ende(s); };
+$('t-voll').addEventListener('click', () => setze(x => ({ ...x, s: vollerTag(x.s) }))); $('t-weg').addEventListener('click', () => setze(x => ({ ...x, s: ende({ ...(x.s.heute < x.s.ziel ? x.s : ende(x.s)), heute: 0 }) })));
 $('t-neu').addEventListener('click', () => reihe(async () => { await A.leere(); ankunft(); }));
 
 // ---- Start ----
