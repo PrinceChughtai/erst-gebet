@@ -1,9 +1,10 @@
 // Speicher und echte Tage. Alles bleibt auf diesem Geraet (IndexedDB). Die Licht-Regel selbst steht in regel.js.
 /* global Regel */ // kommt aus regel.js
 import { bete, ende, NULL, umzugSerie } from './serie.js';
-const APP = 'erst-gebet', V = 3; // V = Aufbau des Stands. Bei neuem Aufbau: V + 1 und unten einen Schritt in UMZUG
+const APP = 'erst-gebet', V = 4; // V = Aufbau des Stands. Bei neuem Aufbau: V + 1 und unten einen Schritt in UMZUG
 const umzugOrte = d => ({ ...d, v: 3, liste: [], s: { ...d.s, dhikr: 0 }, gestern: d.gestern && { ...d.gestern, s: { ...d.gestern.s, dhikr: 0 } } });
-const UMZUG = { 1: umzugSerie, 2: umzugOrte }; // { 1: … } bringt Stand 1 auf Stand 2. Alte Schritte nie entfernen
+const umzugWann = d => ({ ...d, v: 4, liste: d.liste.map(e => ({ ...e, takt: 'taeglich', zeit: 'egal' })) });
+const UMZUG = { 1: umzugSerie, 2: umzugOrte, 3: umzugWann }; // { 1: … } bringt Stand 1 auf Stand 2. Alte Schritte nie entfernen
 export function umzug(d, schritte = UMZUG, ziel = V) {
   while (d.v < ziel) d = schritte[d.v](d);
   if (d.v !== ziel) throw Error('Stand ist neuer als die App');
@@ -13,8 +14,9 @@ export const tagVon = (d = new Date()) => `${d.getFullYear()}-${String(d.getMont
 const nr = tag => { const [j, m, t] = tag.split('-').map(Number); return Date.UTC(j, m - 1, t) / 864e5; }; // ganze Tage, Sommerzeit egal
 
 // start = "Ab wann zaehlst du?". Er bewegt nur die Tageszahl. Gebete, Licht und Folge beginnen immer heute, darum gestern: null
-export const beginn = ({ name = '', warum = '', ton = true, s, start }, heute) => ({ v: V, name, warum, ton, s: { ...NULL, ...s }, start: start && start < heute ? start : heute, tag: heute, pause: false, gestern: null, riss: false, liste: [] }); // liste = Dhikr-Liste [{ id, text, ziel }], riss = Serie gerissen, der Satz dazu steht noch aus
+export const beginn = ({ name = '', warum = '', ton = true, s, start }, heute) => ({ v: V, name, warum, ton, s: { ...NULL, ...s }, start: start && start < heute ? start : heute, tag: heute, pause: false, gestern: null, riss: false, liste: [] }); // liste = Dhikr-Liste [{ id, text, ziel, takt, zeit }], ziel null = nur abhaken, riss = Serie gerissen, der Satz dazu steht noch aus
 export const vortag = tag => new Date((nr(tag) - 1) * 864e5).toISOString().slice(0, 10);
+export const montag = tag => new Date((nr(tag) - (nr(tag) + 3) % 7) * 864e5).toISOString().slice(0, 10); // Woche = Montag bis Sonntag. Tag 0 war ein Donnerstag
 export const tagZahl = (d, heute) => Math.max(1, nr(heute) - nr(d.start) + 1);
 
 // Holt alle vergangenen Tage nach. gestern = Stand am Abend des letzten Tages, vor dem Abzug (zum Nachtragen)
@@ -40,6 +42,15 @@ export function nachtragen(d, heute) {
   return { ...d, s, gestern: { ...d.gestern, s: abend }, riss: false };
 }
 
+// Haken ohne Zahl: 1 Tipp Licht. plus und tipp merken, was er wirklich gab, damit das Zuruecknehmen genau das wieder nimmt
+export function hakeAb(s, pause) { const n = pause ? s : Regel.dhikr(s, 1); return { s: n, plus: Math.round((n.licht - s.licht) * 1e6) / 1e6, tipp: n.dhikr - s.dhikr }; }
+export function nimmZurueck(d, tag, { plus, tipp }) { // tag = Tag des Hakens. Auch in der Pause, sonst liesse sich Licht sammeln
+  if (!(plus >= 0 && plus <= .1)) return d; // gezaehlte Tipps haben kein plus, dort bleibt das Licht
+  const ab = s => ({ ...s, licht: s.licht > 95 ? s.licht : Math.max(5, Math.round((s.licht - plus) * 1e6) / 1e6) }); // ueber 95 kommt nichts vom Dhikr
+  const s = ab(d.s); if (tag === d.tag) return { ...d, s: { ...s, dhikr: Math.max(0, s.dhikr - (tipp === 1 ? 1 : 0)) } };
+  return { ...d, s, gestern: d.gestern && { ...d.gestern, s: ab(d.gestern.s) } }; // sonst braechte das Nachtragen das Plus zurueck
+}
+
 // ---- Sichern und Laden als Datei ----
 const istTag = t => /^\d{4}-\d\d-\d\d$/.test(t) && new Date(t + 'T00:00:00Z').toISOString().slice(0, 10) === t;
 function pruefeStand(s) {
@@ -50,14 +61,16 @@ function pruefeStand(s) {
 }
 // ---- Dhikr-Liste: eigene Datei, zum Bearbeiten am PC. Alle Texte schreibt der Nutzer ----
 const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const TAKT = ['taeglich', 'woechentlich'], ZEIT = ['egal', 'morgens', 'abends'];
 function pruefeListe(l) {
   if (!Array.isArray(l) || l.length > 500) throw Error('Liste'); const da = new Set();
   return l.map(e => {
-    const text = typeof e?.text === 'string' ? e.text.trim() : ''; if (!text || text.length > 2000 || !Number.isInteger(e.ziel) || e.ziel < 1 || e.ziel > 100000) throw Error('Dhikr');
-    const id = typeof e.id === 'string' && /^[a-z0-9]{1,40}$/.test(e.id) && !da.has(e.id) ? e.id : neueId(); da.add(id); return { id, text, ziel: e.ziel };
+    const text = typeof e?.text === 'string' ? e.text.trim() : ''; if (!text || text.length > 2000 || (e.ziel !== null && !(Number.isInteger(e.ziel) && e.ziel >= 1 && e.ziel <= 100000))) throw Error('Dhikr');
+    const takt = e.takt ?? 'taeglich', zeit = e.zeit ?? 'egal'; if (!TAKT.includes(takt) || !ZEIT.includes(zeit)) throw Error('Wann'); // alte Dateien haben beides nicht
+    const id = typeof e.id === 'string' && /^[a-z0-9]{1,40}$/.test(e.id) && !da.has(e.id) ? e.id : neueId(); da.add(id); return { id, text, ziel: e.ziel, takt, zeit };
   });
 }
-export const neuerEintrag = (text, ziel) => pruefeListe([{ text, ziel }])[0];
+export const neuerEintrag = (text, ziel, takt, zeit) => pruefeListe([{ text, ziel, takt, zeit }])[0];
 export const listePacken = liste => JSON.stringify({ app: APP + '-dhikr', liste }, null, 1);
 export function listeAuspacken(text) { const x = JSON.parse(text.replace(/^\uFEFF/, '')); if (x?.app !== APP + '-dhikr') throw Error('Datei'); return pruefeListe(x.liste); }
 export function mische(alt, neu) { // Gleiche Eintraege aendern, neue anhaengen, nie einen entfernen
@@ -79,7 +92,7 @@ export function auspacken(text) {
 }
 
 // ---- Ablage. Im Testmodus eine eigene Datenbank im Arbeitsspeicher, nie die echten Daten ----
-// Zwei Faecher: daten (stand, hinweis-weg) und eintraege (Schluessel [tag, art]; koran und schritte = Zahl, abend = { satz, minuten }, dhikr = { id: { n, ziel, text } }).
+// Zwei Faecher: daten (stand, hinweis-weg) und eintraege (Schluessel [tag, art]; koran und schritte = Zahl, abend = { satz, minuten }, dhikr = { id: { n, ziel, text } }, bei Haken ohne Zahl dazu plus und tipp).
 // Eine neue Art braucht keinen Umbau. Neue Faecher: DB + 1 und in baue() einen Schritt anhaengen. Dort nie etwas loeschen.
 // Fehler beim Lesen heisst NICHT leer: dann nie neu anfangen und nie schreiben.
 const DB = 1;
@@ -89,7 +102,7 @@ function baue(db, von) {
 export function ablage(test) {
   if (test) {
     const m = new Map(), e = new Map(), k = structuredClone;
-    return { lies: async s => k(m.get(s)), schreib: async (s, w) => { m.set(s, k(w)); }, eintrag: async (tag, art, wert) => { e.set(tag + art, k({ tag, art, wert })); }, eintraege: async () => k([...e.values()]), vonTag: async tag => k([...e.values()].filter(x => x.tag === tag)), beides: async (stand, x) => { m.set('stand', k(stand)); e.set(x.tag + x.art, k(x)); },
+    return { lies: async s => k(m.get(s)), schreib: async (s, w) => { m.set(s, k(w)); }, eintrag: async (tag, art, wert) => { e.set(tag + art, k({ tag, art, wert })); }, eintraege: async () => k([...e.values()]), vonTag: async (tag, bis = tag) => k([...e.values()].filter(x => x.tag >= tag && x.tag <= bis)), beides: async (stand, ...l) => { m.set('stand', k(stand)); l.forEach(x => e.set(x.tag + x.art, k(x))); },
       ersetze: async (stand, liste) => { m.set('stand', k(stand)); e.clear(); liste.forEach(x => e.set(x.tag + x.art, k(x))); }, leere: async () => { m.clear(); e.clear(); } };
   }
   // Jedes Mal neu oeffnen: iPhones trennen die Verbindung im Hintergrund
@@ -107,7 +120,7 @@ export function ablage(test) {
   return {
     lies: k => tu('readonly', d => d.get(k)), schreib: (k, w) => tu('readwrite', d => d.put(w, k)),
     eintrag: (tag, art, wert) => tu('readwrite', (d, e) => e.put({ tag, art, wert })), eintraege: () => tu('readonly', (d, e) => e.getAll()),
-    vonTag: tag => tu('readonly', (d, e) => e.getAll(IDBKeyRange.bound([tag], [tag, []]))), beides: (stand, x) => tu('readwrite', (d, e) => { d.put(stand, 'stand'); e.put(x); }), // Licht und Zaehler zusammen oder gar nicht
+    vonTag: (tag, bis = tag) => tu('readonly', (d, e) => e.getAll(IDBKeyRange.bound([tag], [bis, []]))), beides: (stand, ...l) => tu('readwrite', (d, e) => { d.put(stand, 'stand'); l.forEach(x => e.put(x)); }), // Licht und Zaehler zusammen oder gar nicht
     ersetze: (stand, liste) => tu('readwrite', (d, e) => { d.put(stand, 'stand'); e.clear(); liste.forEach(x => e.put(x)); }), // alles oder nichts
     leere: () => tu('readwrite', (d, e) => { d.clear(); e.clear(); }),
   };

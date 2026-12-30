@@ -15,8 +15,8 @@ const A = S.ablage(TEST), heute = () => S.tagVon();
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const zahl = x => x.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
 const neu = () => ({ schritt: 'ankunft', name: '', warum: '', ton: true, ziel: 5 });
-const LEER = { tag: '', heute: lesen(), gestern: lesen() };
-let Z = neu(), d = null, T = LEER, W, frei = true; // Z = was gerade zu sehen ist, d = gespeicherter Stand (null = noch nicht eingerichtet), T = Eintraege von heute und gestern
+const LEER = { tag: '', heute: lesen(), gestern: lesen(), woche: {} };
+let Z = neu(), d = null, T = LEER, W, frei = true; // Z = was gerade zu sehen ist, d = gespeicherter Stand (null = noch nicht eingerichtet), T = Eintraege von heute und gestern, woche = Dhikr seit Montag ohne heute
 
 // ---- Bewegung ueber Zeit, laeuft im Takt der Welt ----
 const spuren = new Map();
@@ -34,7 +34,12 @@ let uhren = []; const spaeter = (ms, fn) => uhren.push(setTimeout(fn, ms)), uhre
 const lade = async () => { const x = await A.lies('stand'); return x && S.nachrechnen(S.umzug(x), heute()); };
 let kette = Promise.resolve();
 const reihe = (fn, text) => kette = kette.then(fn).catch(e => { console.warn('Speicher:', e?.message || e); if (text) meldung(text); return false; });
-const holeTag = async tag => ({ tag, heute: lesen(await A.vonTag(tag)), gestern: lesen(await A.vonTag(S.vortag(tag))) });
+const vomTag = (l, tag) => lesen(l.filter(e => e.tag === tag));
+const holeTag = async tag => {
+  const mo = S.montag(tag), g = S.vortag(tag), l = await A.vonTag(mo < g ? mo : g, tag), woche = {};
+  for (const e of l) if (e.art === 'dhikr' && e.tag >= mo && e.tag < tag) for (const [id, x] of Object.entries(lesen([e]).dhikr)) woche[id] = (woche[id] || 0) + x.n;
+  return { tag, heute: vomTag(l, tag), gestern: vomTag(l, g), woche };
+};
 const setzD = async x => { d = x; if (T.tag !== x.tag) T = await holeTag(x.tag); };
 const FEHLT = 'Das ließ sich nicht speichern. Versuch es noch einmal.';
 const aendere = fn => reihe(async () => {
@@ -57,13 +62,23 @@ function zaehlen(id, n) { // sofort zeigen, dann speichern. Schnelle Tipps gehen
   offen.set(id, (offen.get(id) || 0) + n); weg.zeige();
   reihe(async () => {
     const teil = new Map(offen); if (!teil.size) return; const x = await lade(); if (!x) return location.reload();
-    const w = lesen(await A.vonTag(x.tag)).dhikr; let tipps = 0;
-    for (const [i, k] of teil) { const e = x.liste.find(e => e.id === i); if (e) { w[i] = { n: (w[i]?.n || 0) + k, ziel: e.ziel, text: e.text }; tipps += k; } }
-    const neu = x.pause ? x : { ...x, s: Regel.dhikr(x.s, tipps) }; await A.beides(neu, { tag: x.tag, art: 'dhikr', wert: w });
+    const { heute: { dhikr: w }, woche } = await holeTag(x.tag); let s = x.s;
+    for (const [i, k] of teil) { const e = x.liste.find(e => e.id === i); if (!e) continue;
+      const da = w[i]?.n || 0, basis = { ...w[i], n: da + k, ziel: e.ziel, text: e.text };
+      if (e.ziel !== null) { w[i] = basis; if (!x.pause) s = Regel.dhikr(s, k); }
+      else if (!da && !(e.takt === 'woechentlich' && woche[i])) { const h = S.hakeAb(s, x.pause); s = h.s; w[i] = { ...basis, n: 1, plus: h.plus, tipp: h.tipp }; } // schon abgehakt, auch in einem anderen Fenster: zaehlt nie doppelt
+    }
+    const neu = { ...x, s }; await A.beides(neu, { tag: x.tag, art: 'dhikr', wert: w });
     const t = await holeTag(x.tag); for (const [i, k] of teil) { const r = offen.get(i) - k; if (r) offen.set(i, r); else offen.delete(i); }
     d = neu; T = t; stand(); zaehle(d.s.licht);
   }, FEHLT);
 }
+const zurueck = id => reihe(async () => { // Eintrag auf 0. Woechentlich: an jedem Tag der Woche, an dem etwas steht
+  let x = await lade(); if (!x) { location.reload(); return false; }
+  const e = x.liste.find(e => e.id === id), l = [];
+  for (const t of await A.vonTag(e?.takt === 'woechentlich' ? S.montag(x.tag) : x.tag, x.tag)) if (t.art === 'dhikr') { const { [id]: weg_, ...rest } = lesen([t]).dhikr; if (weg_) { x = S.nimmZurueck(x, t.tag, weg_); l.push({ ...t, wert: rest }); } }
+  if (l.length) await A.beides(x, ...l); d = x; T = await holeTag(x.tag); stand(); zaehle(d.s.licht); return true;
+}, FEHLT);
 const insgesamt = async id => { let summe = 0, tage = 0; for (const e of await A.eintraege()) if (e.art === 'dhikr') { const n = lesen([e]).dhikr[id]?.n; if (n) { summe += n; tage++; } } return { summe, tage }; };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) frisch(); });
 setInterval(() => { if (d && !document.hidden && heute() !== d.tag) frisch(); }, 30000);
@@ -228,7 +243,7 @@ async function start() {
   offline();
   try { d = await Promise.race([lade().then(async x => { if (x) T = await holeTag(x.tag); return x; }), new Promise((_, schlecht) => setTimeout(() => schlecht(Error('Zeit')), 8000))]) ?? null; } catch (e) { console.error(e); halt('Dein Stand lässt sich gerade nicht lesen. Es wurde nichts gelöscht.'); return; } // nie von vorn anfangen, nie schreiben
   try { W = bauWelt($('welt'), { ruhig }); } catch (e) { console.error(e); halt('Dieser Browser kann die 3D-Welt nicht zeigen.'); return; }
-  wegHell = weglicht(W); weg = tagesweg({ welt: () => W, stand: () => d, tag: () => T.tag === d?.tag ? T : LEER, trage, aendere, zaehlen, offen: id => offen.get(id) || 0, frage, meldung, gib, insgesamt, heben, gleite, wegHell });
+  wegHell = weglicht(W); weg = tagesweg({ welt: () => W, stand: () => d, tag: () => T.tag === d?.tag ? T : LEER, trage, aendere, zaehlen, zurueck, offen: id => offen.get(id) || 0, frage, meldung, gib, insgesamt, heben, gleite, wegHell });
   W.proBild(jedesBild); window.Welt = W; W.z.ankunft = 0; if (d) W.z.ankunft = 1; W.zeichne(); document.body.classList.add('da'); W.start();
   if (d) hinein(); else ankunft();
   if (!TEST) installHinweis(A);

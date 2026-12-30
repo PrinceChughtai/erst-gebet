@@ -11,16 +11,17 @@ export function lesen(liste = []) {
   return { koran: ganz(w('koran')), schritte: ganz(w('schritte')), abend: { satz: typeof o(a).satz === 'string' ? a.satz : '', minuten: Number.isInteger(o(a).minuten) ? a.minuten : null },
     dhikr: Object.fromEntries(Object.entries(o(d)).filter(([, x]) => Number.isInteger(x?.n) && x.n >= 0)) };
 }
+const soll = e => e.ziel ?? 1, woechentlich = e => e.takt === 'woechentlich', wann = e => [woechentlich(e) && 'jede Woche', e.zeit !== 'egal' && e.zeit].filter(Boolean).join(', '); // ziel null = nur abhaken
 export function anteile(d, t, n = e => t.dhikr[e.id]?.n || 0) { // 0 bis 1 je Ort
   const l = d.liste;
-  return { see: eins(t.koran / ZIEL.koran), wiese: eins(d.s.heute / d.s.ziel), baum: l.length ? l.reduce((s, e) => s + eins(n(e) / e.ziel), 0) / l.length : 0, weg: eins(t.schritte / ZIEL.schritte), feuer: (t.abend.satz ? .5 : 0) + (t.abend.minuten !== null ? .5 : 0), horizont: 0 };
+  return { see: eins(t.koran / ZIEL.koran), wiese: eins(d.s.heute / d.s.ziel), baum: l.length ? l.reduce((s, e) => s + eins(n(e) / soll(e)), 0) / l.length : 0, weg: eins(t.schritte / ZIEL.schritte), feuer: (t.abend.satz ? .5 : 0) + (t.abend.minuten !== null ? .5 : 0), horizont: 0 };
 }
 const zeit = m => `${Math.floor(m / 60)} Std ${m % 60} Min`;
 
-// h: { welt(), stand() -> d, tag() -> { heute, gestern }, trage(art, fn), aendere(fn), zaehlen(id, n), offen(id), frage, meldung, gib(text, name), insgesamt(id), heben, gleite }
+// h: { welt(), stand() -> d, tag() -> { heute, gestern, woche }, trage(art, fn), aendere(fn), zaehlen(id, n), zurueck(id), offen(id), frage, meldung, gib(text, name), insgesamt(id), heben, gleite }
 export function tagesweg(h) {
   let ort = 'wiese', aendern = false, gebaut = '', reihen = new Map(), wahl = null;
-  const n = e => (h.tag().heute.dhikr[e.id]?.n || 0) + h.offen(e.id);
+  const n = e => (h.tag().heute.dhikr[e.id]?.n || 0) + (woechentlich(e) && h.tag().woche[e.id] || 0) + h.offen(e.id);
 
   function gehe(wohin, sofort = false) {
     if (document.activeElement?.closest?.('#feld')) document.activeElement.blur(); // speichert, was noch im Feld steht
@@ -54,27 +55,27 @@ export function tagesweg(h) {
     if (bild !== gebaut) {
       gebaut = bild; reihen = new Map(); $('dhikr').classList.toggle('aendern', aendern);
       $('dhikr').replaceChildren(...l.map((e, i) => {
-        const z = bau('div', 'zeile'), haupt = bau('button', 'haupt'), text = bau('span', 'text', e.text), zahl = bau('span', 'zahl'), balken = bau('div', 'balken'), voll = bau('i', ''); text.dir = 'auto'; balken.append(voll); haupt.append(text, zahl, balken); z.append(haupt);
+        const z = bau('div', 'zeile'), haupt = bau('button', 'haupt'), text = bau('span', 'text', e.text), zahl = bau('span', 'zahl'), balken = bau('div', 'balken'), voll = bau('i', ''); text.dir = 'auto'; balken.append(voll); haupt.append(text, zahl); if (wann(e)) haupt.append(bau('small', 'wann', wann(e))); if (e.ziel !== null) haupt.append(balken); z.append(haupt);
         const k = (zeichen, name, fn) => { const b = bau('button', 'klein', zeichen); b.setAttribute('aria-label', `${name}: ${e.text.slice(0, 40)}`); b.addEventListener('click', fn); z.append(b); return b; };
         if (aendern) { haupt.addEventListener('click', () => oeffne(e)); k('↑', 'Nach oben', () => schiebe(e.id, -1)).disabled = !i; k('↓', 'Nach unten', () => schiebe(e.id, 1)).disabled = i === l.length - 1; reihen.set(e.id, { zahl, voll }); }
-        else { haupt.addEventListener('click', () => h.zaehlen(e.id, 1)); reihen.set(e.id, { zahl, voll, haken: k('✓', 'Abhaken', () => haken(e)) }); }
+        else { haupt.addEventListener('click', () => e.ziel === null ? haken(e) : h.zaehlen(e.id, 1)); reihen.set(e.id, { zahl, voll, haken: k('✓', 'Abhaken', () => haken(e)) }); }
         return z;
       }));
       $('baum-leer').hidden = !leer; $('b-aendern').hidden = leer; $('b-aendern').textContent = aendern ? 'Fertig' : 'Bearbeiten'; $('baum-knoepfe').hidden = !leer && !aendern; $('b-sichern').hidden = leer;
     }
-    for (const e of l) { const r = reihen.get(e.id), x = n(e), fertig = x >= e.ziel; r.zahl.textContent = aendern ? `Ziel ${tausend(e.ziel)}` : `${tausend(x)} von ${tausend(e.ziel)}`; r.voll.style.width = eins(x / e.ziel) * 100 + '%'; r.haken?.classList.toggle('an', fertig); r.haken?.setAttribute('aria-pressed', fertig); }
+    for (const e of l) { const r = reihen.get(e.id), x = n(e), fertig = x >= soll(e); r.zahl.textContent = e.ziel === null ? (aendern ? 'Abhaken' : '') : aendern ? `Ziel ${tausend(e.ziel)}` : `${tausend(x)} von ${tausend(e.ziel)}`; r.voll.style.width = eins(x / soll(e)) * 100 + '%'; r.haken?.classList.toggle('an', fertig); r.haken?.setAttribute('aria-pressed', fertig); }
   }
-  async function haken(e) { // offen: auf das Ziel setzen. Fertig: nach Rueckfrage zurueck auf 0
-    const x = n(e); if (x < e.ziel) { h.zaehlen(e.id, e.ziel - x); return; }
-    if (await h.frage('Wieder auf 0 setzen?', 'Der Zähler von heute beginnt dann neu.', 'Auf 0 setzen')) h.trage('dhikr', w => { const t = lesen([{ art: 'dhikr', wert: w }]).dhikr; delete t[e.id]; return t; });
+  async function haken(e) { // offen: auf das Ziel setzen. Fertig: zurueck auf 0, mit Rueckfrage, wenn Gezaehltes verloren geht
+    const x = n(e); if (x < soll(e)) { h.zaehlen(e.id, soll(e) - x); return; }
+    if ((e.ziel === null && x === 1) || await h.frage('Wieder auf 0 setzen?', `Der Zähler ${woechentlich(e) ? 'dieser Woche' : 'von heute'} beginnt dann neu.`, 'Auf 0 setzen')) h.zurueck(e.id);
   }
   const schiebe = (id, um) => h.aendere(x => { const l = [...x.liste], i = l.findIndex(e => e.id === id), j = i + um; if (i < 0 || j < 0 || j >= l.length) return x; [l[i], l[j]] = [l[j], l[i]]; return { ...x, liste: l }; });
   async function oeffne(e) {
-    wahl = e; $('eintrag-t').textContent = e ? 'Eintrag ändern' : 'Neuer Eintrag'; $('e-text').value = e?.text ?? ''; $('e-ziel').value = e?.ziel ?? ''; $('e-weg').hidden = !e; $('e-info').textContent = ''; $('eintrag').showModal();
+    wahl = e; $('eintrag-t').textContent = e ? 'Eintrag ändern' : 'Neuer Eintrag'; $('e-text').value = e?.text ?? ''; $('e-ziel').value = e?.ziel ?? ''; $('e-takt').value = e?.takt ?? 'taeglich'; $('e-zeit').value = e?.zeit ?? 'egal'; $('e-weg').hidden = !e; $('e-info').textContent = ''; $('eintrag').showModal();
     if (e) { const { summe, tage } = await h.insgesamt(e.id); if (wahl === e && summe) $('e-info').textContent = `Insgesamt ${tausend(summe)}-mal an ${tage === 1 ? '1 Tag' : tausend(tage) + ' Tagen'}.`; }
   }
   $('eintrag-form').addEventListener('submit', async ev => {
-    ev.preventDefault(); let neu; try { neu = S.neuerEintrag($('e-text').value, zahlAus('e-ziel') ?? 0); } catch { $('e-info').textContent = 'Schreib einen Text und eine Zahl ab 1.'; return; }
+    ev.preventDefault(); let neu; try { neu = S.neuerEintrag($('e-text').value, zahlAus('e-ziel'), $('e-takt').value, $('e-zeit').value); } catch { $('e-info').textContent = 'Schreib einen Text. Die Zahl ist leer oder ab 1.'; return; }
     const alt = wahl; if (await h.aendere(x => ({ ...x, liste: alt ? x.liste.map(e => e.id === alt.id ? { ...neu, id: alt.id } : e) : [...x.liste, neu] }))) $('eintrag').close();
   });
   $('e-zu').addEventListener('click', () => $('eintrag').close());

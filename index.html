@@ -113,10 +113,10 @@ dialog .knopf{margin-top:8px;min-height:48px}
 #b-aendern{color:var(--warm);padding:8px 0 8px 12px;margin:-8px 0}
 .zeile{display:flex;align-items:center;gap:4px;border-top:1px solid rgba(255,209,149,.18)}.haupt{flex:1;display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:baseline;text-align:left;min-height:62px;padding:10px 0;align-content:center}
 .haupt .text{overflow-wrap:anywhere;white-space:pre-line;font-size:18px;line-height:1.45}.haupt .zahl{white-space:nowrap;font-variant-numeric:lining-nums tabular-nums;color:#d8cdb9}.haupt .balken{grid-column:1/-1;margin:6px 0 0;height:6px}.haupt:active{background:rgba(255,209,149,.12)}
-.aendern .balken{display:none}.klein{flex:none;width:44px;padding:0;font:600 19px/1 system-ui,sans-serif;color:#d8cdb9}.klein:disabled{opacity:.25}
+.haupt .wann{grid-column:1/-1}.aendern .balken{display:none}.klein{flex:none;width:44px;padding:0;font:600 19px/1 system-ui,sans-serif;color:#d8cdb9}.klein:disabled{opacity:.25}
 [aria-pressed].klein{height:44px;border-radius:50%;border:1.5px solid rgba(255,209,149,.5);color:rgba(255,209,149,.4)}.klein.an{background:var(--warm);color:#2a1b08}
 #baum-knoepfe{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}#baum-knoepfe button{border:1.5px solid rgba(255,209,149,.5);border-radius:99px}#b-neu{flex-basis:100%;background:var(--warm);color:#2a1b08}
-#eintrag{margin-top:9vh}#eintrag label{display:block;margin-bottom:14px}#e-text{text-align:start;margin-top:4px}#e-info:empty{display:none}#e-weg,#e-zu{padding:8px 12px}
+#eintrag{margin-top:9vh}#eintrag label{display:block;margin-bottom:14px}#e-text{text-align:start;margin-top:4px}#eintrag .reihe label{flex:1}#eintrag select{display:block;width:100%;min-height:48px;margin-top:4px;padding:8px 10px;font:inherit;color:inherit;background:#241e15;border:1.5px solid rgba(255,209,149,.5);border-radius:10px}#e-info:empty{display:none}#e-weg,#e-zu{padding:8px 12px}
 .fern #amlicht{opacity:0}body:not([data-ort=wiese]) :is(#unten,#weg,#hinweis,#installieren,#test){display:none}
 @media(max-height:620px){#s-vers{top:26%}section{top:30%}.ar{font-size:25px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -148,7 +148,7 @@ dialog .knopf{margin-top:8px;min-height:48px}
 <div id="feld" hidden>
   <form id="o-see" hidden><h2>See: Koran</h2><label for="koran">Wie viele Verse hast du heute gelesen?</label><div class="reihe"><input type="text" inputmode="numeric" id="koran" maxlength="6" autocomplete="off" placeholder="Zahl"><button class="knopf">Eintragen</button></div><p class="info" id="koran-info"></p></form>
   <div id="o-baum" hidden><div class="kopf"><h2>Baum: Dhikr und Dua</h2><button id="b-aendern" hidden>Bearbeiten</button></div><p class="info" id="baum-licht" style="margin:0 0 8px"></p>
-    <p id="baum-leer" hidden>Tippe auf „Eintrag hinzufügen“ und schreib deinen Text und deine Zahl hinein.</p>
+    <p id="baum-leer" hidden>Tippe auf „Eintrag hinzufügen“ und schreib deinen Text hinein. Mit Zahl zählst du, ohne Zahl hakst du ab.</p>
     <div id="dhikr"></div><div id="baum-knoepfe" hidden><button id="b-neu">Eintrag hinzufügen</button><button id="b-laden">Liste laden</button><button id="b-sichern">Liste sichern</button></div><input type="file" id="liste-datei" accept=".json,application/json" hidden></div>
   <form id="o-weg" hidden><h2>Weg zum Berg: Schritte</h2><label for="schritte">Wie viele Schritte hast du heute gemacht?</label><div class="reihe"><input type="text" inputmode="numeric" id="schritte" maxlength="8" autocomplete="off" placeholder="Zahl"><button class="knopf">Eintragen</button></div><p class="info" id="schritte-info"></p></form>
   <form id="o-feuer" hidden><h2>Lagerfeuer: Abend</h2><label for="satz">1 Satz zu deinem Tag</label><textarea id="satz" rows="2" maxlength="300"></textarea><label for="std">Bildschirmzeit heute</label><div class="reihe"><input type="text" inputmode="numeric" id="std" maxlength="2" autocomplete="off" aria-label="Stunden">Std<input type="text" inputmode="numeric" id="min" maxlength="4" autocomplete="off" aria-label="Minuten">Min<button class="knopf" style="margin-left:auto">Eintragen</button></div><p class="info" id="abend-info"></p></form>
@@ -186,7 +186,7 @@ dialog .knopf{margin-top:8px;min-height:48px}
   <button class="knopf" id="mehr-zu">Schließen</button>
 </dialog>
 
-<dialog id="eintrag" aria-labelledby="eintrag-t"><h2 id="eintrag-t"></h2><form id="eintrag-form"><label>Text<textarea id="e-text" rows="4" maxlength="2000" dir="auto"></textarea></label><label>Wie oft?<input type="text" inputmode="numeric" id="e-ziel" maxlength="7" autocomplete="off"></label><p id="e-info" role="status"></p><button class="knopf">Speichern</button> <button type="button" id="e-zu">Abbrechen</button><button type="button" id="e-weg" hidden>Löschen</button></form></dialog>
+<dialog id="eintrag" aria-labelledby="eintrag-t"><h2 id="eintrag-t"></h2><form id="eintrag-form"><label>Text<textarea id="e-text" rows="4" maxlength="2000" dir="auto"></textarea></label><label>Wie oft?<input type="text" inputmode="numeric" id="e-ziel" maxlength="7" autocomplete="off" placeholder="Leer = nur abhaken"></label><div class="reihe"><label>Takt<select id="e-takt"><option value="taeglich">Täglich</option><option value="woechentlich">Wöchentlich</option></select></label><label>Wann<select id="e-zeit"><option value="egal">Egal</option><option value="morgens">Morgens</option><option value="abends">Abends</option></select></label></div><p id="e-info" role="status"></p><button class="knopf">Speichern</button> <button type="button" id="e-zu">Abbrechen</button><button type="button" id="e-weg" hidden>Löschen</button></form></dialog>
 
 <dialog id="frage" aria-labelledby="frage-t"><h2 id="frage-t"></h2><p id="frage-text"></p><button class="knopf" id="frage-ja"></button> <button id="frage-nein">Abbrechen</button></dialog>
 
