@@ -152,13 +152,14 @@ export function wolkenTextur() { // R = Licht von oben, A = Dichte; 2 Wolken unt
 export const KARTE = 36, H_MIN = -1.7, H_WEITE = 4.6;
 export function schattenKarte(licht, sonne, kugeln, staemme) {
   const n = 256, d = new Uint8Array(n * n * 4), S = sonne.clone().normalize();
-  const nahe = (p, r, max, k) => { const vx = k[0] - p[0], vy = k[1] - p[1], vz = k[2] - p[2], t = klemm(vx * r.x + vy * r.y + vz * r.z, 0, max); return Math.hypot(vx - r.x * t, vy - r.y * t, vz - r.z * t); };
+  const nahe = (p, r, max, k) => { const vx = k[0] - p[0], vy = k[1] - p[1], vz = k[2] - p[2], t = klemm(vx * r.x + vy * r.y + vz * r.z, 0, max); const a = vx - r.x * t, b = vy - r.y * t, c = vz - r.z * t; return a * a + b * b + c * c; }; // Quadrat des Abstands: ferne Kugeln fallen ohne Wurzel weg (Faktor 1)
   const L = new THREE.Vector3();
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = ((i + .5) / n - .5) * KARTE, z = ((j + .5) / n - .5) * KARTE, y = hoehe(x, z), p = [x, y + .03, z], o = (j * n + i) * 4; let a = 1, b = 1, c = 1;
     L.set(licht.x - x, licht.y - y, licht.z - z); const l = L.length(); L.divideScalar(l);
     if (Math.hypot(x, z) < 17) {
-      for (const k of kugeln) { const r = k[3]; a *= weich(r * .5, r * 1.15, nahe(p, L, l, k)); b *= weich(r * .4, r * 1.25, nahe(p, S, 40, k)); c *= 1 - .3 * weich(r * 1.5, r * .3, Math.hypot(x - k[0], z - k[2])) * weich(2.6, .3, k[1] - y); }
+      for (const k of kugeln) { const r = k[3], rr = r * r, da = nahe(p, L, l, k), db = nahe(p, S, 40, k), dc = (x - k[0]) ** 2 + (z - k[2]) ** 2;
+        if (da < rr * 1.33) a *= weich(r * .5, r * 1.15, Math.sqrt(da)); if (db < rr * 1.57) b *= weich(r * .4, r * 1.25, Math.sqrt(db)); if (dc < rr * 2.26) c *= 1 - .3 * weich(r * 1.5, r * .3, Math.sqrt(dc)) * weich(2.6, .3, k[1] - y); }
       for (const [sx, sz, oben, r] of staemme) { const q = Math.hypot(L.x, L.z), t = klemm(((sx - x) * L.x + (sz - z) * L.z) / (q * q), 0, l); if (y + L.y * t < oben) a *= weich(r * .5, r * 1.5, Math.hypot(sx - x - L.x * t, sz - z - L.z * t)); }
     }
     d[o] = 255 * a; d[o + 1] = 255 * b; d[o + 2] = 255 * klemm(c, .3); d[o + 3] = 255 * klemm((y - H_MIN) / H_WEITE);

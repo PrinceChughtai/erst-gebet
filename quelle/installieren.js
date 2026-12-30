@@ -20,8 +20,9 @@ export async function installHinweis(ablage) {
   zeig();
 }
 
-export function offline() {
-  if (!navigator.serviceWorker) return;
+let laedt = false;
+export function offline() { // 1-mal, auch wenn die Ankunft noch einmal kommt
+  if (laedt || !navigator.serviceWorker) return; laedt = true;
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
   }).catch(e => console.warn('Offline:', e.message));

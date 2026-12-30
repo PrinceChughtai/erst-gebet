@@ -1,5 +1,5 @@
 // Die 3D-Welt: Alles ist von Anfang an da. Nur das Licht aendert sich.
-// Nach aussen: bauWelt(canvas, {ruhig}) -> { z, zeichne, start, stopp, punkt, drehe, zoome, messung, ort(name), orte, szene }
+// Nach aussen: bauWelt(canvas, {ruhig}) -> { z, zeichne, bereit, start, stopp, punkt, drehe, zoome, messung, ort(name), orte, szene }
 //   z.hell 5..100 = Helligkeit, z.ankunft 0..1 = Licht sinkt herab, z.welle 0..1 = Lichtring nach einem Gebet, z.heben = Bild nach oben schieben
 import * as THREE from '../lib/three.module.js';
 import * as F from './formen.js';
@@ -271,19 +271,29 @@ export function bauWelt(canvas, { ruhig = false } = {}) {
     mass(); farben(); kamera();
     U.uSpiegel.value = 1; gl.setRenderTarget(bild); gl.render(szene, spk); U.uSpiegel.value = 0; gl.setRenderTarget(null); gl.render(szene, kam);
   }
+  // ---- Vorlauf: Shader uebersetzen und schwarze Bilder malen, bevor etwas zu sehen ist (z.ankunft = 0). So faellt die erste schwere Arbeit nicht in die Ankunft ----
+  const pause = ms => new Promise(r => setTimeout(r, ms)); // nie requestAnimationFrame: das steht im Hintergrund still
+  async function bereit() {
+    mass(); farben(); kamera(); await Promise.race([gl.compileAsync(szene, kam), pause(8000)]);
+    const c = gl.getContext(), px = new Uint8Array(4), male = () => { const a = performance.now(); zeichne(); c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, px); return performance.now() - a; }; // readPixels wartet, bis das Bild wirklich fertig ist
+    for (;;) { // schwaches Handy: weniger Pixel, schon vor der Ankunft
+      male(); let ms = Infinity; for (let i = 0; i < 4; i++) { await pause(16); ms = Math.min(ms, male()); }
+      if (ms < 30 || dicht <= 1) return; dicht = Math.max(1, dicht - .5);
+    }
+  }
   // ---- Lauf: hoechstens 30 Bilder/s, Pause im Hintergrund, bei "Bewegung reduzieren" nur bei Aenderung ----
-  let lauf = 0, letzte = 0, alt = '', bilder = [], langsam = 0, proBild = null;
+  let lauf = 0, an = false, letzte = 0, alt = '', bilder = [], langsam = 0, proBild = null;
   function takt(jetzt) {
     lauf = requestAnimationFrame(takt); const d = jetzt - letzte; if (d < 31) return; letzte = jetzt; const s = Math.min(.1, d / 1000);
-    if (proBild) proBild(Math.min(.5, d / 1000));
+    if (proBild) proBild(s); // nach einer Pause geht es weiter, es springt nicht
     if (flug) { flug.t = Math.min(1, flug.t + s / 2.2); const e = F.weich(0, 1, flug.t); for (const n of WEGE) wirk[n] = flug.von[n] + (z[n] - flug.von[n]) * e; if (flug.t === 1) flug = null; }
     else { const k = ruhig ? 1 : 1 - Math.exp(-s * 7); for (const n of WEGE) wirk[n] += (z[n] - wirk[n]) * k; }
     if (ruhig) { const j = JSON.stringify(z) + canvas.clientWidth + canvas.clientHeight; if (j === alt) return; alt = j; } else U.uZeit.value += s;
     const a = performance.now(); zeichne(); bilder.push([jetzt, performance.now() - a]); if (bilder.length > 120) bilder.shift();
-    if (d > 45 && d < 400) { if (++langsam > 40 && dicht > 1) { dicht = Math.max(1, dicht - .5); langsam = 0; } } else langsam = Math.max(0, langsam - .5); // schwaches Handy: weniger Pixel
+    if (z.ankunft < 1) langsam = 0; else if (d > 45 && d < 400) { if (++langsam > 40 && dicht > 1) { dicht = Math.max(1, dicht - .5); langsam = 0; } } else langsam = Math.max(0, langsam - .5); // schwaches Handy: weniger Pixel
   }
-  const start = () => { if (!lauf) { letzte = performance.now(); lauf = requestAnimationFrame(takt); } }, stopp = () => { cancelAnimationFrame(lauf); lauf = 0; };
-  document.addEventListener('visibilitychange', () => document.hidden ? stopp() : start());
+  const start = () => { an = true; if (!lauf) { letzte = performance.now(); lauf = requestAnimationFrame(takt); } }, stopp = () => { cancelAnimationFrame(lauf); lauf = 0; };
+  document.addEventListener('visibilitychange', () => document.hidden ? stopp() : an && start());
   // ---- Finger: drehen und leicht zoomen ----
   const finger = new Map(); let abstand = 0; const eng = (x, g) => Math.min(g[1], Math.max(g[0], x));
   const drehe = (dx, dy) => { z.dreh -= dx * .0052; z.neig = eng(z.neig + dy * .0035, orte[hier].neigG); }, zoome = k => { z.weit = eng(z.weit * k, orte[hier].weitG); };
@@ -292,7 +302,7 @@ export function bauWelt(canvas, { ruhig = false } = {}) {
   for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { finger.delete(e.pointerId); abstand = 0; });
   canvas.addEventListener('wheel', e => { e.preventDefault(); zoome(Math.exp(e.deltaY * .001)); }, { passive: false });
   const v = new THREE.Vector3();
-  return { z, zeichne, start, stopp, drehe, zoome, wirk, U, gl, ort, orte, szene, proBild: fn => proBild = fn,
+  return { z, zeichne, bereit, start, stopp, drehe, zoome, wirk, U, gl, ort, orte, szene, proBild: fn => proBild = fn,
     punkt: () => { v.copy(U.uLicht.value).project(kam); return [(v.x * .5 + .5) * canvas.clientWidth, (.5 - v.y * .5) * canvas.clientHeight]; },
     messung: () => { const n = bilder.length; return n < 2 ? null : { bilderProSekunde: +((n - 1) / (bilder[n - 1][0] - bilder[0][0]) * 1000).toFixed(1), msProBild: +(bilder.reduce((s, b) => s + b[1], 0) / n).toFixed(1), pixeldichte: dicht, dreiecke: gl.info.render.triangles }; } };
 }

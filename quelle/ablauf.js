@@ -16,7 +16,7 @@ const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const zahl = x => x.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
 const neu = () => ({ schritt: 'ankunft', name: '', warum: '', ton: true, ziel: 5 });
 const LEER = { tag: '', heute: lesen(), gestern: lesen(), woche: {} };
-let Z = neu(), d = null, T = LEER, W, frei = true; // Z = was gerade zu sehen ist, d = gespeicherter Stand (null = noch nicht eingerichtet), T = Eintraege von heute und gestern, woche = Dhikr seit Montag ohne heute
+let Z = neu(), d = null, T = LEER, W, frei = false; // frei erst, wenn die Welt da ist. Z = was gerade zu sehen ist, d = gespeicherter Stand (null = noch nicht eingerichtet), T = Eintraege von heute und gestern, woche = Dhikr seit Montag ohne heute
 
 // ---- Bewegung ueber Zeit, laeuft im Takt der Welt ----
 const spuren = new Map();
@@ -163,7 +163,7 @@ function ruhe() { uhrenAus(); nachZahl = null; $('weg').classList.remove('an'); 
 function ankunft() {
   ruhe(); spuren.clear(); d = null; T = LEER; offen.clear(); wegHell(0, 0, false); Z = { ...neu(), ton: Z.ton }; $('name').value = $('warum').value = '';
   W.z.welle = 0; W.ort('wiese', true); zeige('ankunft'); spuren.delete('heben'); W.z.heben = .25; W.z.ankunft = 0;
-  gleite('ankunft', ruhig ? 600 : 7000, t => W.z.ankunft = ruhig ? 1 : weich(t), () => zeige('name'));
+  gleite('ankunft', ruhig ? 600 : 7000, t => W.z.ankunft = ruhig ? 1 : weich(t), () => { zeige('name'); offline(); });
 }
 function hinein() { Z = { ...Z, name: d.name, warum: d.warum, ton: d.ton }; $('ton').setAttribute('aria-pressed', Z.ton); zeige('welt'); rissSatz(); }
 const einrichten = start => reihe(async () => {
@@ -238,14 +238,15 @@ $('t-voll').addEventListener('click', () => setze(x => ({ ...x, s: vollerTag(x.s
 $('t-neu').addEventListener('click', () => reihe(async () => { await A.leere(); ankunft(); }));
 
 // ---- Start ----
-function halt(text) { $('warten').textContent = text; const k = document.createElement('button'); k.className = 'knopf'; k.textContent = 'Neu laden'; k.addEventListener('click', () => location.reload()); $('warten').append(document.createElement('br'), k); }
+function halt(text) { offline(); $('warten').textContent = text; const k = document.createElement('button'); k.className = 'knopf'; k.textContent = 'Neu laden'; k.addEventListener('click', () => location.reload()); $('warten').append(document.createElement('br'), k); }
 async function start() {
-  offline();
   try { d = await Promise.race([lade().then(async x => { if (x) T = await holeTag(x.tag); return x; }), new Promise((_, schlecht) => setTimeout(() => schlecht(Error('Zeit')), 8000))]) ?? null; } catch (e) { console.error(e); halt('Dein Stand lässt sich gerade nicht lesen. Es wurde nichts gelöscht.'); return; } // nie von vorn anfangen, nie schreiben
+  if (d) { Z.ton = d.ton; ton.hell(d.s.licht); } // ein Tipp kann schon kommen, bevor die Welt da ist
   try { W = bauWelt($('welt'), { ruhig }); } catch (e) { console.error(e); halt('Dieser Browser kann die 3D-Welt nicht zeigen.'); return; }
   wegHell = weglicht(W); weg = tagesweg({ welt: () => W, stand: () => d, tag: () => T.tag === d?.tag ? T : LEER, trage, aendere, zaehlen, zurueck, offen: id => offen.get(id) || 0, frage, meldung, gib, insgesamt, heben, gleite, wegHell });
-  W.proBild(jedesBild); window.Welt = W; W.z.ankunft = 0; if (d) W.z.ankunft = 1; W.zeichne(); document.body.classList.add('da'); W.start();
-  if (d) hinein(); else ankunft();
+  W.z.ankunft = 0; await W.bereit().catch(e => console.error(e)); frei = true;
+  W.proBild(jedesBild); window.Welt = W; if (d) W.z.ankunft = 1; W.zeichne(); document.body.classList.add('da'); W.start();
+  if (d) { hinein(); frisch(); setTimeout(offline, 2500); } else ankunft(); // laden im Hintergrund erst nach der Ankunft
   if (!TEST) installHinweis(A);
 }
 requestAnimationFrame(() => setTimeout(start, 30)); // erst das Wort zeigen, dann bauen
