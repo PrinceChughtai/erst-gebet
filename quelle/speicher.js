@@ -1,10 +1,13 @@
 // Speicher und echte Tage. Alles bleibt auf diesem Geraet (IndexedDB). Die Licht-Regel selbst steht in regel.js.
 /* global Regel */ // kommt aus regel.js
 import { bete, ende, NULL, umzugSerie } from './serie.js';
-const APP = 'erst-gebet', V = 4; // V = Aufbau des Stands. Bei neuem Aufbau: V + 1 und unten einen Schritt in UMZUG
+const APP = 'erst-gebet', V = 5; // V = Aufbau des Stands. Bei neuem Aufbau: V + 1 und unten einen Schritt in UMZUG
 const umzugOrte = d => ({ ...d, v: 3, liste: [], s: { ...d.s, dhikr: 0 }, gestern: d.gestern && { ...d.gestern, s: { ...d.gestern.s, dhikr: 0 } } });
 const umzugWann = d => ({ ...d, v: 4, liste: d.liste.map(e => ({ ...e, takt: 'taeglich', zeit: 'egal' })) });
-const UMZUG = { 1: umzugSerie, 2: umzugOrte, 3: umzugWann }; // { 1: … } bringt Stand 1 auf Stand 2. Alte Schritte nie entfernen
+// Dhikr-Liste ab dem ersten Oeffnen: nur Namen, ohne Zahl. Feste id, denn der Umzug laeuft bei jedem Lesen, bis der Stand neu geschrieben ist
+export const vorgabe = () => [['morgenadhkar', 'Morgen-Adhkar', 'morgens'], ['astaghfirullah', 'Astaghfirullah'], ['lailahaillallah', 'La ilaha illAllah'], ['salawat', 'Salawat'], ['abendadhkar', 'Abend-Adhkar', 'abends']].map(([id, text, zeit = 'egal']) => ({ id, text, ziel: null, takt: 'taeglich', zeit }));
+const umzugVorgabe = d => ({ ...d, v: 5, liste: d.liste.length ? d.liste : vorgabe() });
+const UMZUG = { 1: umzugSerie, 2: umzugOrte, 3: umzugWann, 4: umzugVorgabe }; // { 1: … } bringt Stand 1 auf Stand 2. Alte Schritte nie entfernen
 export function umzug(d, schritte = UMZUG, ziel = V) {
   while (d.v < ziel) d = schritte[d.v](d);
   if (d.v !== ziel) throw Error('Stand ist neuer als die App');
@@ -14,7 +17,7 @@ export const tagVon = (d = new Date()) => `${d.getFullYear()}-${String(d.getMont
 const nr = tag => { const [j, m, t] = tag.split('-').map(Number); return Date.UTC(j, m - 1, t) / 864e5; }; // ganze Tage, Sommerzeit egal
 
 // start = "Ab wann zaehlst du?". Er bewegt nur die Tageszahl. Gebete, Licht und Folge beginnen immer heute, darum gestern: null
-export const beginn = ({ name = '', warum = '', ton = true, s, start }, heute) => ({ v: V, name, warum, ton, s: { ...NULL, ...s }, start: start && start < heute ? start : heute, tag: heute, pause: false, gestern: null, riss: false, liste: [] }); // liste = Dhikr-Liste [{ id, text, ziel, takt, zeit }], ziel null = nur abhaken, riss = Serie gerissen, der Satz dazu steht noch aus
+export const beginn = ({ name = '', warum = '', ton = true, s, start }, heute) => ({ v: V, name, warum, ton, s: { ...NULL, ...s }, start: start && start < heute ? start : heute, tag: heute, pause: false, gestern: null, riss: false, liste: vorgabe() }); // liste = Dhikr-Liste [{ id, text, ziel, takt, zeit }], ziel null = nur abhaken, riss = Serie gerissen, der Satz dazu steht noch aus
 export const vortag = tag => new Date((nr(tag) - 1) * 864e5).toISOString().slice(0, 10);
 export const montag = tag => new Date((nr(tag) - (nr(tag) + 3) % 7) * 864e5).toISOString().slice(0, 10); // Woche = Montag bis Sonntag. Tag 0 war ein Donnerstag
 export const tagZahl = (d, heute) => Math.max(1, nr(heute) - nr(d.start) + 1);
