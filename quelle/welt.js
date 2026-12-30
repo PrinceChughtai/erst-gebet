@@ -1,8 +1,9 @@
 // Die 3D-Welt: Alles ist von Anfang an da. Nur das Licht aendert sich.
-// Nach aussen: bauWelt(canvas, {ruhig}) -> { z, zeichne, start, stopp, punkt, drehe, zoome, messung }
+// Nach aussen: bauWelt(canvas, {ruhig}) -> { z, zeichne, start, stopp, punkt, drehe, zoome, messung, ort(name), orte, szene }
 //   z.hell 5..100 = Helligkeit, z.ankunft 0..1 = Licht sinkt herab, z.welle 0..1 = Lichtring nach einem Gebet, z.heben = Bild nach oben schieben
 import * as THREE from '../lib/three.module.js';
 import * as F from './formen.js';
+import { FEUER, orteBauen } from './orte.js';
 
 const LICHT_ORT = new THREE.Vector3(0, 0, -.1); LICHT_ORT.y = F.hoehe(0, -.1) + 1.55;
 const SONNE_WINKEL = -Math.PI / 2 + .13; // Azimut des Tals
@@ -123,9 +124,9 @@ void main(){
   vN = normal; vA = art; vU = vec2((ecke.x * .5 + .5) * .5 + (art.w > .5 ? .5 : 0.), ecke.y * .5 + .5); gl_Position = projectionMatrix * q;
 }`;
 const LAUB_F = /* glsl */`
-uniform sampler2D uLaub; varying vec3 vP, vN; varying vec4 vA; varying vec2 vU;
+uniform sampler2D uLaub; uniform float uNah; varying vec3 vP, vN; varying vec4 vA; varying vec2 vU;
 void main(){
-  vec4 t = texture2D(uLaub, vU); float nah = distance(cameraPosition, vP); if (uSpiegel < .5 && nah < 3.8 + 1.6 * fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard; if (t.a < .45 || (uSpiegel > .5 && vP.y < 0.)) discard;
+  vec4 t = texture2D(uLaub, vU); float nah = distance(cameraPosition, vP); if (uSpiegel < .5 && nah < uNah * .7 + uNah * .3 * fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard; if (t.a < .45 || (uSpiegel > .5 && vP.y < 0.)) discard;
   float h = t.r; vec3 N = normalize(vN + (h - .6) * .5);
   vec3 dunkel = vA.w > .5 ? vec3(.016, .062, .042) : vec3(.034, .095, .026), hell = vA.w > .5 ? vec3(.085, .20, .085) : mix(vec3(.17, .32, .06), vec3(.36, .36, .06), smoothstep(.35, 1., vA.y));
   vec3 alb = mix(dunkel, hell, clamp(h * .75 + vA.z * .45 - .28 + (vA.y - .5) * .15, 0., 1.));
@@ -207,12 +208,17 @@ const FUNKEN_F = /* glsl */`varying float vA; void main(){ float r = length(gl_P
 const VOGEL_V = /* glsl */`attribute vec4 vo; varying vec3 vP; void main(){ float w = vo.x + uZeit * .05 * vo.w, sch = sin(uZeit * 5.2 + vo.x * 50.) * smoothstep(-.2, .5, sin(uZeit * .55 + vo.x * 9.)); vec3 p = position; p.y += abs(p.x) * sch * .55; float c = cos(w), s = sin(w); vec3 q = vec3(p.x * c - p.z * s * sign(vo.w), p.y, p.x * s + p.z * c * sign(vo.w)) * .62; vP = q + vec3(c * vo.z, vo.y + sin(uZeit * .3 + vo.x * 7.) * .5, s * vo.z - 14.); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`;
 const VOGEL_F = /* glsl */`varying vec3 vP; void main(){ gl_FragColor = fertig(dunst(beleuchte(vec3(.32, .33, .37), vec3(0., .4, 0.), vP, .9, vec3(1., .5, 1.)), vP), 1.); }`;
 
+const FLAMME_V = /* glsl */`uniform vec3 uOrt; varying vec2 vU; void main(){ vU = position.xy; vec3 v = normalize(vec3(cameraPosition.x - uOrt.x, 0., cameraPosition.z - uOrt.z)), p = uOrt + vec3(v.z, 0., -v.x) * position.x * .5 + vec3(0., position.y * .5 + .28, 0.); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`;
+const FLAMME_F = /* glsl */`varying vec2 vU; void main(){ vec2 q = vec2(vU.x * 2.1, vU.y * .8 + .25); float y = q.y + .1, n = texture2D(uRausch, vec2(q.x * .16, y * .16 - uZeit * .16)).r - .5, n2 = texture2D(uRausch, vec2(q.x * .33 + .4, y * .3 - uZeit * .29)).b - .5, x = q.x + (n * 1.1 + n2 * .5) * y, br = .62 * pow(clamp(1. - y, 0., 1.), .75) * smoothstep(-.05, .16, y), f = smoothstep(br, br * .25, abs(x)) * smoothstep(1., .55, y + n * .7);
+  vec3 c = mix(vec3(1., .20, .03), vec3(1., .66, .22), smoothstep(.25, .95, f * (1.15 - y * .7))) * f * .85 + vec3(1., .36, .10) * .11 * exp(-dot(vU, vU) * 4.5) * smoothstep(1., .7, length(vU)); gl_FragColor = vec4(sqrt(1. - exp(-c * 1.5)) * min(1., .4 + uReich * .07) * uSchatten * (uSpiegel > .5 ? .3 : 1.), 1.); }`;
+
 export function bauWelt(canvas, { ruhig = false } = {}) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' }); gl.autoClear = true; gl.setClearColor(0x000000, 1); gl.outputColorSpace = THREE.LinearSRGBColorSpace;
   const szene = new THREE.Scene(), kam = new THREE.PerspectiveCamera(58, 1, .1, 400), spk = new THREE.PerspectiveCamera(); spk.matrixAutoUpdate = spk.matrixWorldAutoUpdate = false; szene.matrixWorldAutoUpdate = true;
-  const z = { hell: 5, ankunft: 1, welle: 0, heben: 0, dreh: 0, neig: .13, weit: 9.6 }, wirk = { dreh: 0, neig: .13, weit: 9.6 };
+  const orte = orteBauen(F.hoehe, LICHT_ORT), blick = o => ({ dreh: o.dreh, neig: o.neig, weit: o.weit, zx: o.ziel[0], zy: o.ziel[1], zz: o.ziel[2], nah: o.nah, tief: o.tief });
+  const z = { hell: 5, ankunft: 1, welle: 0, heben: 0, ...blick(orte.wiese) }, wirk = { ...blick(orte.wiese) }, WEGE = Object.keys(wirk); let hier = 'wiese', flug = null;
   const zu = F.zufall(11), wald = F.wald(), sDir = new THREE.Vector3(Math.cos(SONNE_WINKEL), .5, Math.sin(SONNE_WINKEL));
-  const U = { uZeit: { value: 0 }, uWelle: { value: 0 }, uSpiegel: { value: 0 }, uSchatten: { value: 1 }, uLicht: { value: LICHT_ORT.clone() }, uSonnenDir: { value: new THREE.Vector3() }, uReich: { value: 1 }, uKraft: { value: 1 }, uSterne: { value: 0 }, uSonne: { value: 0 },
+  const U = { uZeit: { value: 0 }, uWelle: { value: 0 }, uSpiegel: { value: 0 }, uSchatten: { value: 1 }, uLicht: { value: LICHT_ORT.clone() }, uSonnenDir: { value: new THREE.Vector3() }, uReich: { value: 1 }, uKraft: { value: 1 }, uSterne: { value: 0 }, uSonne: { value: 0 }, uNah: { value: 5.4 },
     uRausch: { value: F.rauschTextur() }, uKarte: { value: F.schattenKarte(LICHT_ORT, sDir, wald.kugeln, wald.staemme) } };
   for (const n of ['uOben', 'uUnten', 'uZenit', 'uHorizont', 'uGlut', 'uSonnenlicht', 'uWolkeH', 'uWolkeD']) U[n] = { value: new THREE.Color() };
   const stoff = (vs, fs, mehr = {}, opt = {}) => new THREE.ShaderMaterial({ vertexShader: KOPF + vs, fragmentShader: KOPF + MALEN + fs, uniforms: { ...U, ...mehr }, side: THREE.DoubleSide, ...opt });
@@ -249,6 +255,9 @@ export function bauWelt(canvas, { ruhig = false } = {}) {
   const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, sch = { uGross: { value: 2 }, uStark: { value: 0 } }, pu = { uPunkt: { value: 20 } };
   dazu(new THREE.PlaneGeometry(2, 2), stoff(SCHEIN_V, SCHEIN_F, sch, add), 0, 8);
   { const g = new THREE.BufferGeometry(), a = []; for (let i = 0; i < 34; i++) a.push(zu(), zu(), zu(), zu()); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(34 * 3), 3)); g.setAttribute('fu', new THREE.Float32BufferAttribute(a, 4)); const o = new THREE.Points(g, stoff(FUNKEN_V, FUNKEN_F, pu, add)); o.frustumCulled = false; o.layers.set(1); o.renderOrder = 7; szene.add(o); }
+  { const zf = F.zufall(5), [fx, fz] = FEUER, m = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion(), P = new THREE.Vector3(), G = new THREE.Vector3(), o = new THREE.InstancedMesh(F.stein(3), fest('STEIN', {}, true), 15), t = []; // Lagerfeuer: 10 Steine, 5 Scheite
+    for (let i = 0; i < 15; i++) { const holz = i > 9, w = holz ? i * 1.257 : i * .6283, r = holz ? .12 : .36, x = fx + Math.cos(w) * r, y = fz + Math.sin(w) * r, h = .8 + zf() * .3; e.set(0, -w, holz ? -.75 : zf() * 3); m.compose(P.set(x, F.hoehe(x, y) + (holz ? .12 : .03), y), q.setFromEuler(e), holz ? G.set(.2, .035, .035) : G.setScalar(.085 + .03 * zf())); o.setMatrixAt(i, m); t.push(...(holz ? [.5, .3, .18] : [h, h, h])); }
+    o.geometry.setAttribute('iTon', new THREE.InstancedBufferAttribute(new Float32Array(t), 3)); o.frustumCulled = false; szene.add(o); dazu(new THREE.PlaneGeometry(2, 2), stoff(FLAMME_V, FLAMME_F, { uOrt: { value: new THREE.Vector3(fx, F.hoehe(fx, fz) + .03, fz) } }, add), 0, 7); }
   kam.layers.enable(1);
 
   // ---- Farben aus dem Drehbuch ----
@@ -266,13 +275,14 @@ export function bauWelt(canvas, { ruhig = false } = {}) {
     for (const { o, u, ph } of rehe) { const c = Math.sin(t * .16 + ph * 1.7), k = F.weich(-.15, .3, c); u.uBeuge.value = -.12 * Math.sin(t * .5 + ph) * (1 - k) + 1.45 * k + .05 * Math.sin(t * 2.4) * k; o.scale.y = o.scale.x * (1 + .006 * Math.sin(t * 1.5 + ph)); }
     for (const { o, ph } of schwaene) { const w = t * .035 + ph + 2.6, x = .45 + Math.cos(w) * 1.7, y = 4.5 + Math.sin(w) * 1.15; o.position.set(x, -.015 + .008 * Math.sin(t * 1.1 + ph * 5), y); o.rotation.y = Math.atan2(-Math.cos(w) * 1.15, -Math.sin(w) * 1.7); }
   }
-  // ---- Kamera: um das Licht drehen, nie unter die Insel ----
+  // ---- Kamera: um den Blickpunkt drehen, nie unter die Insel ----
   function kamera() {
-    const r = wirk.weit, x = Math.sin(wirk.dreh) * Math.cos(wirk.neig) * r, zz = Math.cos(wirk.dreh) * Math.cos(wirk.neig) * r, y = Math.max(LICHT_ORT.y - .25 + Math.sin(wirk.neig) * r, F.hoehe(x, zz) + .75);
-    kam.position.set(x, y, zz - .1); kam.lookAt(0, LICHT_ORT.y - .1, -.1);
+    const r = wirk.weit, x = wirk.zx + Math.sin(wirk.dreh) * Math.cos(wirk.neig) * r, zz = wirk.zz + Math.cos(wirk.dreh) * Math.cos(wirk.neig) * r, y = Math.max(wirk.zy - .15 * F.weich(4, 9, r) + Math.sin(wirk.neig) * r, Math.max(0, F.hoehe(x, zz)) + wirk.tief);
+    kam.position.set(x, y, zz); kam.lookAt(wirk.zx, wirk.zy, wirk.zz); U.uNah.value = wirk.nah;
     const b = canvas.width, h = canvas.height; kam.setViewOffset(b, h, 0, h * z.heben, b, h); kam.updateMatrixWorld();
     spk.projectionMatrix.copy(kam.projectionMatrix); spk.projectionMatrixInverse.copy(kam.projectionMatrixInverse); spk.matrixWorldInverse.copy(kam.matrixWorldInverse).multiply(SPIEGEL); spk.matrixWorld.copy(spk.matrixWorldInverse).invert();
   }
+  function ort(name, sofort = false) { const o = orte[name]; if (!o) return; hier = name; const b = blick(o); b.dreh += Math.round((wirk.dreh - b.dreh) / 6.283185) * 6.283185; Object.assign(z, b); flug = null; if (sofort || ruhig) Object.assign(wirk, b); else flug = { t: 0, von: { ...wirk } }; }
   const SPIEGEL = new THREE.Matrix4().makeScale(1, -1, 1);
   let dicht = Math.min(2, window.devicePixelRatio || 1), bb = 0, hh = 0;
   function mass() { const b = canvas.clientWidth, h = canvas.clientHeight; if (!b || !h) return; if (b !== bb || h !== hh || gl.getPixelRatio() !== dicht) { bb = b; hh = h; gl.setPixelRatio(dicht); gl.setSize(b, h, false); gl.getDrawingBufferSize(gr); bild.setSize(gr.x >> 1, gr.y >> 1); kam.aspect = b / h; kam.fov = b < h ? 58 : 46; kam.updateProjectionMatrix(); pu.uPunkt.value = gr.y * .11; } }
@@ -285,7 +295,8 @@ export function bauWelt(canvas, { ruhig = false } = {}) {
   function takt(jetzt) {
     lauf = requestAnimationFrame(takt); const d = jetzt - letzte; if (d < 31) return; letzte = jetzt; const s = Math.min(.1, d / 1000);
     if (proBild) proBild(Math.min(.5, d / 1000));
-    const k = ruhig ? 1 : 1 - Math.exp(-s * 7); for (const n of ['dreh', 'neig', 'weit']) wirk[n] += (z[n] - wirk[n]) * k;
+    if (flug) { flug.t = Math.min(1, flug.t + s / 2.2); const e = F.weich(0, 1, flug.t); for (const n of WEGE) wirk[n] = flug.von[n] + (z[n] - flug.von[n]) * e; if (flug.t === 1) flug = null; }
+    else { const k = ruhig ? 1 : 1 - Math.exp(-s * 7); for (const n of WEGE) wirk[n] += (z[n] - wirk[n]) * k; }
     if (ruhig) { const j = JSON.stringify(z) + canvas.clientWidth + canvas.clientHeight; if (j === alt) return; alt = j; } else U.uZeit.value += s;
     const a = performance.now(); zeichne(); bilder.push([jetzt, performance.now() - a]); if (bilder.length > 120) bilder.shift();
     if (d > 45 && d < 400) { if (++langsam > 40 && dicht > 1) { dicht = Math.max(1, dicht - .5); langsam = 0; } } else langsam = Math.max(0, langsam - .5); // schwaches Handy: weniger Pixel
@@ -293,14 +304,14 @@ export function bauWelt(canvas, { ruhig = false } = {}) {
   const start = () => { if (!lauf) { letzte = performance.now(); lauf = requestAnimationFrame(takt); } }, stopp = () => { cancelAnimationFrame(lauf); lauf = 0; };
   document.addEventListener('visibilitychange', () => document.hidden ? stopp() : start());
   // ---- Finger: drehen und leicht zoomen ----
-  const finger = new Map(); let abstand = 0;
-  const drehe = (dx, dy) => { z.dreh -= dx * .0052; z.neig = Math.min(.52, Math.max(.03, z.neig + dy * .0035)); }, zoome = k => { z.weit = Math.min(11.5, Math.max(6.2, z.weit * k)); };
+  const finger = new Map(); let abstand = 0; const eng = (x, g) => Math.min(g[1], Math.max(g[0], x));
+  const drehe = (dx, dy) => { z.dreh -= dx * .0052; z.neig = eng(z.neig + dy * .0035, orte[hier].neigG); }, zoome = k => { z.weit = eng(z.weit * k, orte[hier].weitG); };
   canvas.addEventListener('pointerdown', e => { finger.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch { } abstand = 0; });
   canvas.addEventListener('pointermove', e => { const a = finger.get(e.pointerId); if (!a) return; const dx = e.clientX - a[0], dy = e.clientY - a[1]; finger.set(e.pointerId, [e.clientX, e.clientY]); if (finger.size === 1) drehe(dx, dy); else { const [p, q] = [...finger.values()], n = Math.hypot(p[0] - q[0], p[1] - q[1]); if (abstand) zoome(abstand / n); abstand = n; } });
   for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { finger.delete(e.pointerId); abstand = 0; });
   canvas.addEventListener('wheel', e => { e.preventDefault(); zoome(Math.exp(e.deltaY * .001)); }, { passive: false });
   const v = new THREE.Vector3();
-  return { z, zeichne, start, stopp, drehe, zoome, wirk, U, gl, proBild: fn => proBild = fn,
+  return { z, zeichne, start, stopp, drehe, zoome, wirk, U, gl, ort, orte, szene, proBild: fn => proBild = fn,
     punkt: () => { v.copy(U.uLicht.value).project(kam); return [(v.x * .5 + .5) * canvas.clientWidth, (.5 - v.y * .5) * canvas.clientHeight]; },
     messung: () => { const n = bilder.length; return n < 2 ? null : { bilderProSekunde: +((n - 1) / (bilder[n - 1][0] - bilder[0][0]) * 1000).toFixed(1), msProBild: +(bilder.reduce((s, b) => s + b[1], 0) / n).toFixed(1), pixeldichte: dicht, dreiecke: gl.info.render.triangles }; } };
 }

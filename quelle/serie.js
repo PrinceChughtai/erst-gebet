@@ -9,7 +9,7 @@ export function bete(s) {
   return { ...n, reihe: s.reihe + 1, gebete: s.gebete + 1, maxReihe: max(s.maxReihe, s.reihe + 1), maxFolge: max(s.maxFolge, n.folge) };
 }
 // Pause: Licht und beide Serien bleiben stehen. Sonst reisst die Gebets-Serie, wenn am Tagesende ein Gebet offen ist
-export const ende = (s, pause) => pause ? { ...s, heute: 0 } : { ...Regel.tagEnde(s), ...(s.heute < s.ziel && { reihe: 0, festGebete: 0, festTage: 0 }) };
+export const ende = (s, pause) => pause ? { ...s, heute: 0, dhikr: 0 } : { ...Regel.tagEnde(s), ...(s.heute < s.ziel && { reihe: 0, festGebete: 0, festTage: 0 }) };
 
 export const erreicht = (art, zahl) => [...STUFEN[art].filter(x => x <= zahl), ...Array.from({ length: max(0, Math.floor(zahl / 100) - 1) }, (_, i) => (i + 2) * 100)];
 export const naechste = (art, zahl) => STUFEN[art].find(x => x > zahl) ?? (Math.floor(zahl / 100) + 1) * 100;

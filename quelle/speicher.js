@@ -1,7 +1,9 @@
 // Speicher und echte Tage. Alles bleibt auf diesem Geraet (IndexedDB). Die Licht-Regel selbst steht in regel.js.
+/* global Regel */ // kommt aus regel.js
 import { bete, ende, NULL, umzugSerie } from './serie.js';
-const APP = 'erst-gebet', V = 2; // V = Aufbau des Stands. Bei neuem Aufbau: V + 1 und unten einen Schritt in UMZUG
-const UMZUG = { 1: umzugSerie }; // { 1: … } bringt Stand 1 auf Stand 2. Alte Schritte nie entfernen
+const APP = 'erst-gebet', V = 3; // V = Aufbau des Stands. Bei neuem Aufbau: V + 1 und unten einen Schritt in UMZUG
+const umzugOrte = d => ({ ...d, v: 3, liste: [], s: { ...d.s, dhikr: 0 }, gestern: d.gestern && { ...d.gestern, s: { ...d.gestern.s, dhikr: 0 } } });
+const UMZUG = { 1: umzugSerie, 2: umzugOrte }; // { 1: … } bringt Stand 1 auf Stand 2. Alte Schritte nie entfernen
 export function umzug(d, schritte = UMZUG, ziel = V) {
   while (d.v < ziel) d = schritte[d.v](d);
   if (d.v !== ziel) throw Error('Stand ist neuer als die App');
@@ -11,7 +13,8 @@ export const tagVon = (d = new Date()) => `${d.getFullYear()}-${String(d.getMont
 const nr = tag => { const [j, m, t] = tag.split('-').map(Number); return Date.UTC(j, m - 1, t) / 864e5; }; // ganze Tage, Sommerzeit egal
 
 // start = "Ab wann zaehlst du?". Er bewegt nur die Tageszahl. Gebete, Licht und Folge beginnen immer heute, darum gestern: null
-export const beginn = ({ name = '', warum = '', ton = true, s, start }, heute) => ({ v: V, name, warum, ton, s: { ...NULL, ...s }, start: start && start < heute ? start : heute, tag: heute, pause: false, gestern: null, riss: false }); // riss = Serie gerissen, der Satz dazu steht noch aus
+export const beginn = ({ name = '', warum = '', ton = true, s, start }, heute) => ({ v: V, name, warum, ton, s: { ...NULL, ...s }, start: start && start < heute ? start : heute, tag: heute, pause: false, gestern: null, riss: false, liste: [] }); // liste = Dhikr-Liste [{ id, text, ziel }], riss = Serie gerissen, der Satz dazu steht noch aus
+export const vortag = tag => new Date((nr(tag) - 1) * 864e5).toISOString().slice(0, 10);
 export const tagZahl = (d, heute) => Math.max(1, nr(heute) - nr(d.start) + 1);
 
 // Holt alle vergangenen Tage nach. gestern = Stand am Abend des letzten Tages, vor dem Abzug (zum Nachtragen)
@@ -32,6 +35,7 @@ export function nachtragen(d, heute) {
   const abend = bete(d.gestern.s);
   let s = ende(abend, d.gestern.pause);
   for (let i = 0; i < d.s.heute; i++) s = bete(s); // die Gebete von heute noch einmal obendrauf
+  s = Regel.dhikr(s, d.s.dhikr);
   s = { ...s, festGebete: Math.max(s.festGebete, d.s.festGebete), festTage: Math.max(s.festTage, d.s.festTage) }; // heute Gefeiertes nicht noch einmal
   return { ...d, s, gestern: { ...d.gestern, s: abend }, riss: false };
 }
@@ -42,12 +46,29 @@ function pruefeStand(s) {
   const ganz = (x, von, bis) => { if (!Number.isInteger(x) || x < von || x > bis) throw Error('Zahl'); return x; };
   if (!s || !Number.isFinite(s.licht) || s.licht < 5 || s.licht > 100) throw Error('Licht');
   const ziel = ganz(s.ziel, 1, 5);
-  return { licht: s.licht, ziel, heute: ganz(s.heute, 0, ziel), folge: ganz(s.folge, 0, 1e6), tage: ganz(s.tage, 0, 1e6), hasanat: ganz(s.hasanat, 0, 1e12), ...Object.fromEntries(Object.keys(NULL).map(k => [k, ganz(s[k], 0, 1e7)])) };
+  return { licht: s.licht, ziel, heute: ganz(s.heute, 0, ziel), folge: ganz(s.folge, 0, 1e6), tage: ganz(s.tage, 0, 1e6), hasanat: ganz(s.hasanat, 0, 1e12), dhikr: ganz(s.dhikr, 0, 20), ...Object.fromEntries(Object.keys(NULL).map(k => [k, ganz(s[k], 0, 1e7)])) };
+}
+// ---- Dhikr-Liste: eigene Datei, zum Bearbeiten am PC. Alle Texte schreibt der Nutzer ----
+const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+function pruefeListe(l) {
+  if (!Array.isArray(l) || l.length > 500) throw Error('Liste'); const da = new Set();
+  return l.map(e => {
+    const text = typeof e?.text === 'string' ? e.text.trim() : ''; if (!text || text.length > 2000 || !Number.isInteger(e.ziel) || e.ziel < 1 || e.ziel > 100000) throw Error('Dhikr');
+    const id = typeof e.id === 'string' && /^[a-z0-9]{1,40}$/.test(e.id) && !da.has(e.id) ? e.id : neueId(); da.add(id); return { id, text, ziel: e.ziel };
+  });
+}
+export const neuerEintrag = (text, ziel) => pruefeListe([{ text, ziel }])[0];
+export const listePacken = liste => JSON.stringify({ app: APP + '-dhikr', liste }, null, 1);
+export function listeAuspacken(text) { const x = JSON.parse(text.replace(/^\uFEFF/, '')); if (x?.app !== APP + '-dhikr') throw Error('Datei'); return pruefeListe(x.liste); }
+export function mische(alt, neu) { // Gleiche Eintraege aendern, neue anhaengen, nie einen entfernen
+  const l = [...alt];
+  for (const n of neu) { const i = l.findIndex(e => e.id === n.id || e.text === n.text); if (i < 0) l.push(n); else l[i] = { ...n, id: l[i].id }; }
+  return pruefeListe(l);
 }
 export function pruefe(d) {
   if (!d || typeof d.name !== 'string' || typeof d.warum !== 'string') throw Error('Text');
   if (!istTag(d.tag) || !istTag(d.start)) throw Error('Tag');
-  return { v: V, name: d.name.slice(0, 24), warum: d.warum.slice(0, 200), ton: d.ton !== false, s: pruefeStand(d.s), start: d.start < d.tag ? d.start : d.tag, tag: d.tag, pause: d.pause === true, gestern: d.gestern ? { s: pruefeStand(d.gestern.s), pause: d.gestern.pause === true } : null, riss: d.riss === true };
+  return { v: V, name: d.name.slice(0, 24), warum: d.warum.slice(0, 200), ton: d.ton !== false, s: pruefeStand(d.s), start: d.start < d.tag ? d.start : d.tag, tag: d.tag, pause: d.pause === true, gestern: d.gestern ? { s: pruefeStand(d.gestern.s), pause: d.gestern.pause === true } : null, riss: d.riss === true, liste: pruefeListe(d.liste) };
 }
 // eintraege: Liste aus { tag, art, wert }. Je Tag und Art gibt es genau 1 Eintrag, mehrere Werte liegen als Liste in wert
 export const packen = (stand, eintraege = []) => JSON.stringify({ app: APP, stand, eintraege }, null, 1);
@@ -58,7 +79,7 @@ export function auspacken(text) {
 }
 
 // ---- Ablage. Im Testmodus eine eigene Datenbank im Arbeitsspeicher, nie die echten Daten ----
-// Zwei Faecher: daten (stand, hinweis-weg) und eintraege (Schluessel [tag, art]; spaeter Koran, Dhikr, Schritte, Bildschirmzeit, Abend-Satz).
+// Zwei Faecher: daten (stand, hinweis-weg) und eintraege (Schluessel [tag, art]; koran und schritte = Zahl, abend = { satz, minuten }, dhikr = { id: { n, ziel, text } }).
 // Eine neue Art braucht keinen Umbau. Neue Faecher: DB + 1 und in baue() einen Schritt anhaengen. Dort nie etwas loeschen.
 // Fehler beim Lesen heisst NICHT leer: dann nie neu anfangen und nie schreiben.
 const DB = 1;
@@ -68,7 +89,7 @@ function baue(db, von) {
 export function ablage(test) {
   if (test) {
     const m = new Map(), e = new Map(), k = structuredClone;
-    return { lies: async s => k(m.get(s)), schreib: async (s, w) => { m.set(s, k(w)); }, eintrag: async (tag, art, wert) => { e.set(tag + art, k({ tag, art, wert })); }, eintraege: async () => k([...e.values()]),
+    return { lies: async s => k(m.get(s)), schreib: async (s, w) => { m.set(s, k(w)); }, eintrag: async (tag, art, wert) => { e.set(tag + art, k({ tag, art, wert })); }, eintraege: async () => k([...e.values()]), vonTag: async tag => k([...e.values()].filter(x => x.tag === tag)), beides: async (stand, x) => { m.set('stand', k(stand)); e.set(x.tag + x.art, k(x)); },
       ersetze: async (stand, liste) => { m.set('stand', k(stand)); e.clear(); liste.forEach(x => e.set(x.tag + x.art, k(x))); }, leere: async () => { m.clear(); e.clear(); } };
   }
   // Jedes Mal neu oeffnen: iPhones trennen die Verbindung im Hintergrund
@@ -86,6 +107,7 @@ export function ablage(test) {
   return {
     lies: k => tu('readonly', d => d.get(k)), schreib: (k, w) => tu('readwrite', d => d.put(w, k)),
     eintrag: (tag, art, wert) => tu('readwrite', (d, e) => e.put({ tag, art, wert })), eintraege: () => tu('readonly', (d, e) => e.getAll()),
+    vonTag: tag => tu('readonly', (d, e) => e.getAll(IDBKeyRange.bound([tag], [tag, []]))), beides: (stand, x) => tu('readwrite', (d, e) => { d.put(stand, 'stand'); e.put(x); }), // Licht und Zaehler zusammen oder gar nicht
     ersetze: (stand, liste) => tu('readwrite', (d, e) => { d.put(stand, 'stand'); e.clear(); liste.forEach(x => e.put(x)); }), // alles oder nichts
     leere: () => tu('readwrite', (d, e) => { d.clear(); e.clear(); }),
   };

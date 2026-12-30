@@ -5,6 +5,8 @@ import * as S from './speicher.js';
 import { installHinweis, offline } from './installieren.js';
 import { bete, ende, erreicht, faellig, gefeiert, naechste } from './serie.js';
 import { flamme, kraft } from './flamme.js';
+import { lesen, tagesweg } from './tagesweg.js';
+import { weglicht } from './weglicht.js';
 
 /* global Regel */ // kommt aus regel.js
 const $ = id => document.getElementById(id);
@@ -13,7 +15,8 @@ const A = S.ablage(TEST), heute = () => S.tagVon();
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const zahl = x => x.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
 const neu = () => ({ schritt: 'ankunft', name: '', warum: '', ton: true, ziel: 5 });
-let Z = neu(), d = null, W, frei = true; // Z = was gerade zu sehen ist, d = gespeicherter Stand (null = noch nicht eingerichtet)
+const LEER = { tag: '', heute: lesen(), gestern: lesen() };
+let Z = neu(), d = null, T = LEER, W, frei = true; // Z = was gerade zu sehen ist, d = gespeicherter Stand (null = noch nicht eingerichtet), T = Eintraege von heute und gestern
 
 // ---- Bewegung ueber Zeit, laeuft im Takt der Welt ----
 const spuren = new Map();
@@ -31,15 +34,37 @@ let uhren = []; const spaeter = (ms, fn) => uhren.push(setTimeout(fn, ms)), uhre
 const lade = async () => { const x = await A.lies('stand'); return x && S.nachrechnen(S.umzug(x), heute()); };
 let kette = Promise.resolve();
 const reihe = (fn, text) => kette = kette.then(fn).catch(e => { console.warn('Speicher:', e?.message || e); if (text) meldung(text); return false; });
+const holeTag = async tag => ({ tag, heute: lesen(await A.vonTag(tag)), gestern: lesen(await A.vonTag(S.vortag(tag))) });
+const setzD = async x => { d = x; if (T.tag !== x.tag) T = await holeTag(x.tag); };
+const FEHLT = 'Das ließ sich nicht speichern. Versuch es noch einmal.';
 const aendere = fn => reihe(async () => {
   const x = await lade(); if (!x) { location.reload(); return false; } // in einem anderen Fenster geloescht
-  const n = fn(x); if (n !== x) await A.schreib('stand', n); d = n; return true;
-}, 'Das ließ sich nicht speichern. Versuch es noch einmal.');
+  const n = fn(x); if (n !== x) await A.schreib('stand', n); await setzD(n); weg?.zeige(); return true;
+}, FEHLT);
+const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const frisch = () => reihe(async () => { // neuer Tag oder Aenderung in einem anderen Fenster
-  if (!d || !frei) return; const x = await lade(); if (!x) return location.reload();
-  if (!frei || JSON.stringify(x) === JSON.stringify(d)) return; d = x; // !frei: waehrend des Lesens kam ein Gebet dazwischen
-  ruhe(); stand(); zaehle(d.s.licht); rissSatz();
+  if (!d || !frei) return; const x = await lade(); if (!x) return location.reload(); const t = await holeTag(x.tag);
+  if (!frei) return; const neuT = !gleich(t, T), neuD = !gleich(x, d); d = x; T = t; // !frei: waehrend des Lesens kam ein Gebet dazwischen
+  if (neuD) { ruhe(); stand(); zaehle(d.s.licht); rissSatz(); } else if (neuT) weg.zeige();
 });
+// ---- Orte: Eintraege des Tages. Der Tag ist der des Stands, wie beim Gebet ----
+let weg, wegHell; const offen = new Map(); // offen = getippt, aber noch nicht gespeichert
+const trage = (art, fn) => reihe(async () => {
+  const x = await lade(); if (!x) { location.reload(); return false; }
+  const da = (await A.vonTag(x.tag)).find(e => e.art === art)?.wert; await A.eintrag(x.tag, art, fn(da)); d = x; T = await holeTag(x.tag); stand(); return true;
+}, FEHLT);
+function zaehlen(id, n) { // sofort zeigen, dann speichern. Schnelle Tipps gehen zusammen in 1 Schreiben
+  offen.set(id, (offen.get(id) || 0) + n); weg.zeige();
+  reihe(async () => {
+    const teil = new Map(offen); if (!teil.size) return; const x = await lade(); if (!x) return location.reload();
+    const w = lesen(await A.vonTag(x.tag)).dhikr; let tipps = 0;
+    for (const [i, k] of teil) { const e = x.liste.find(e => e.id === i); if (e) { w[i] = { n: (w[i]?.n || 0) + k, ziel: e.ziel, text: e.text }; tipps += k; } }
+    const neu = x.pause ? x : { ...x, s: Regel.dhikr(x.s, tipps) }; await A.beides(neu, { tag: x.tag, art: 'dhikr', wert: w });
+    const t = await holeTag(x.tag); for (const [i, k] of teil) { const r = offen.get(i) - k; if (r) offen.set(i, r); else offen.delete(i); }
+    d = neu; T = t; stand(); zaehle(d.s.licht);
+  }, FEHLT);
+}
+const insgesamt = async id => { let summe = 0, tage = 0; for (const e of await A.eintraege()) if (e.art === 'dhikr') { const n = lesen([e]).dhikr[id]?.n; if (n) { summe += n; tage++; } } return { summe, tage }; };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) frisch(); });
 setInterval(() => { if (d && !document.hidden && heute() !== d.tag) frisch(); }, 30000);
 
@@ -59,6 +84,7 @@ function stand() {
   $('heute').textContent = d.pause ? 'Pause. Dein Licht bleibt stehen.' : `${s.heute} von ${s.ziel} heute` + (s.ziel < 5 ? '. Das Ziel sind alle 5.' : '');
   $('gebetet').hidden = fertig || d.pause; $('pause-ende').hidden = !d.pause; $('m-pause').textContent = d.pause ? 'Pause beenden' : 'Pause machen';
   const offen = S.offenGestern(d); $('m-gestern').hidden = !offen; $('m-gestern').textContent = `1 Gebet von gestern nachtragen (${offen} offen)`;
+  weg?.zeige();
 }
 // ---- Serie: Flamme, Meilensteine, Erreichtes ----
 const f1 = flamme($('flamme-bild'), 28, 40), f2 = flamme($('feier-bild'), 60, 84); let brennt = 0, gemalt = '';
@@ -102,30 +128,32 @@ function zeige(schritt) {
   Z.schritt = schritt;
   for (const n of ['name', 'warum', 'vers', 'gebete', 'start']) $('s-' + n).hidden = n !== schritt;
   const welt = schritt === 'welt', da = schritt !== 'ankunft' && schritt !== 'name';
-  $('unten').hidden = $('oben').hidden = $('prozent').hidden = !welt; $('test').hidden = !(welt && TEST); $('amlicht').hidden = !da;
+  $('unten').hidden = $('oben').hidden = $('prozent').hidden = $('leiste').hidden = !welt; if (!welt) $('feld').hidden = true; $('test').hidden = !(welt && TEST); $('amlicht').hidden = !da;
   $('wer').textContent = Z.name || 'dein Licht'; $('worte').textContent = Z.warum ? `Du sagst: „${Z.warum}“` : ''; $('worte').hidden = !Z.warum;
-  $('welt').style.pointerEvents = welt ? '' : 'none'; heben(welt ? .07 : .25); hell(d ? d.s.licht : 5); stand();
+  $('welt').style.pointerEvents = welt ? '' : 'none'; welt ? weg.gehe('wiese', true) : heben(.25); hell(d ? d.s.licht : 5); stand();
   if (schritt === 'name' || schritt === 'warum') $(schritt).focus({ preventScroll: true });
   if (schritt === 'start') $('start').value = $('start').max = heute();
   if (welt) { spaeter(1800, () => $('hinweis').classList.add('an')); spaeter(8500, () => $('hinweis').classList.remove('an')); }
 }
 // Zahl laeuft in 0,1er-Schritten, die Welt folgt weich
+let nachZahl = null; // was nach der laufenden Zahl kommt. Ein Dhikr-Tipp waehrend des Gebets darf es nicht verschlucken
 function zaehle(bis, dann) {
+  if (dann) nachZahl = dann; const fertig = () => { const f = nachZahl; nachZahl = null; f?.(); };
   const von = W.z.hell, n = Math.round(Math.abs(bis - von) * 10), v = Math.sign(bis - von);
-  if (!n) { hell(bis); dann?.(); return; }
-  gleite('zahl', Math.min(n * 70, 4000), t => hell(von + (bis - von) * t, t === 1 ? bis : von + v * Math.floor(t * n) / 10), dann);
+  if (!n) { spuren.delete('zahl'); hell(bis); fertig(); return; }
+  gleite('zahl', Math.min(n * 70, 4000), t => hell(von + (bis - von) * t, t === 1 ? bis : von + v * Math.floor(t * n) / 10), fertig);
 }
-function ruhe() { uhrenAus(); $('weg').classList.remove('an'); $('weg').textContent = ''; $('hinweis').classList.remove('an'); document.body.classList.remove('still'); frei = true; }
+function ruhe() { uhrenAus(); nachZahl = null; $('weg').classList.remove('an'); $('weg').textContent = ''; $('hinweis').classList.remove('an'); document.body.classList.remove('still'); frei = true; }
 
 function ankunft() {
-  ruhe(); spuren.clear(); d = null; Z = { ...neu(), ton: Z.ton }; $('name').value = $('warum').value = '';
-  W.z.welle = 0; W.z.dreh = W.wirk.dreh = 0; W.z.neig = W.wirk.neig = .13; W.z.weit = W.wirk.weit = 9.6; zeige('ankunft'); spuren.delete('heben'); W.z.heben = .25; W.z.ankunft = 0;
+  ruhe(); spuren.clear(); d = null; T = LEER; offen.clear(); wegHell(0, 0, false); Z = { ...neu(), ton: Z.ton }; $('name').value = $('warum').value = '';
+  W.z.welle = 0; W.ort('wiese', true); zeige('ankunft'); spuren.delete('heben'); W.z.heben = .25; W.z.ankunft = 0;
   gleite('ankunft', ruhig ? 600 : 7000, t => W.z.ankunft = ruhig ? 1 : weich(t), () => zeige('name'));
 }
 function hinein() { Z = { ...Z, name: d.name, warum: d.warum, ton: d.ton }; $('ton').setAttribute('aria-pressed', Z.ton); zeige('welt'); rissSatz(); }
 const einrichten = start => reihe(async () => {
   const da = await lade(); // schon in einem anderen Fenster eingerichtet? Dann nie ueberschreiben
-  if (da) d = da; else { const n = S.beginn({ name: Z.name, warum: Z.warum, ton: Z.ton, s: Regel.neu(Z.ziel), start }, heute()); await A.schreib('stand', n); d = n; }
+  if (da) d = da; else { const n = S.beginn({ name: Z.name, warum: Z.warum, ton: Z.ton, s: Regel.neu(Z.ziel), start }, heute()); await A.schreib('stand', n); d = n; } T = await holeTag(d.tag);
   if (!TEST) navigator.storage?.persist?.().catch(() => {});
   hinein();
 }, 'Das ließ sich nicht speichern. Versuch es noch einmal.');
@@ -166,28 +194,29 @@ $('frage-ja').addEventListener('click', () => $('frage').close('ja')); $('frage-
 $('m-gestern').addEventListener('click', () => setze(x => S.nachtragen(x, heute())));
 const pause = an => setze(x => S.pause(x, an, heute()));
 $('m-pause').addEventListener('click', () => { pause(!d.pause); $('mehr').close(); }); $('pause-ende').addEventListener('click', () => pause(false));
-$('m-sichern').addEventListener('click', async () => {
+async function gib(text, name) { // iPhone: Teilen-Fenster, sonst Download
   try {
-    const datei = new File([S.packen(await lade(), await A.eintraege())], `erst-gebet-${heute()}.json`, { type: 'application/json' });
+    const datei = new File([text], name, { type: 'application/json' });
     if (/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [datei] })) { await navigator.share({ files: [datei] }); return; }
     const a = document.createElement('a'), u = URL.createObjectURL(datei); a.href = u; a.download = datei.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
     meldung('Die Datei liegt bei deinen Downloads.');
   } catch (e) { if (e.name !== 'AbortError') { console.warn('Sichern:', e.message); meldung('Das Sichern hat nicht geklappt.'); } }
-});
+}
+$('m-sichern').addEventListener('click', async () => { try { await gib(S.packen(await lade(), await A.eintraege()), `erst-gebet-${heute()}.json`); } catch (e) { console.warn('Sichern:', e.message); meldung('Das Sichern hat nicht geklappt.'); } });
 $('m-laden').addEventListener('click', () => $('datei').click());
 $('datei').addEventListener('change', async () => {
   const f = $('datei').files[0]; if (!f) return; let x;
   try { x = S.auspacken(await f.text()); } catch (e) { console.warn('Laden:', e.message); meldung('Diese Datei passt nicht zur App. Dein Stand ist unverändert.'); return; } finally { $('datei').value = ''; }
   if (!await frage('Diesen Stand laden?', 'Er ersetzt den Stand auf diesem Gerät.', 'Laden')) return;
-  await reihe(async () => { await A.ersetze(x.stand, x.eintraege); d = await lade(); ruhe(); spuren.delete('zahl'); hinein(); $('mehr').close(); }, 'Das Laden hat nicht geklappt.');
+  await reihe(async () => { await A.ersetze(x.stand, x.eintraege); d = await lade(); T = await holeTag(d.tag); offen.clear(); ruhe(); spuren.delete('zahl'); hinein(); $('mehr').close(); }, 'Das Laden hat nicht geklappt.');
 });
 $('m-loeschen').addEventListener('click', async () => {
-  if (!await frage('Alles löschen?', 'Dein Name, deine Tage und dein Licht sind dann weg. Das geht nicht zurück.', 'Löschen')) return;
+  if (!await frage('Alles löschen?', 'Dein Name, deine Tage, deine Dhikr-Liste und dein Licht sind dann weg. Das geht nicht zurück.', 'Löschen')) return;
   await reihe(async () => { await A.leere(); $('mehr').close(); ankunft(); }, 'Das Löschen hat nicht geklappt.');
 });
 
 // ---- Testleiste, nur mit ?test=1 ----
-$('t-auf').addEventListener('click', () => { const a = $('testfeld').hidden; $('testfeld').hidden = !a; $('t-auf').setAttribute('aria-expanded', a); $('unten').style.bottom = a ? '196px' : ''; });
+$('t-auf').addEventListener('click', () => { const a = $('testfeld').hidden; $('testfeld').hidden = !a; $('t-auf').setAttribute('aria-expanded', a); $('unten').style.bottom = a ? '256px' : ''; });
 $('regler').addEventListener('input', e => { const licht = +e.target.value; ruhe(); spuren.delete('zahl'); hell(licht); aendere(x => ({ ...x, s: { ...x.s, licht } })); });
 const vollerTag = s => { if (s.heute >= s.ziel) s = ende(s); while (s.heute < s.ziel) s = bete(s); return ende(s); };
 $('t-voll').addEventListener('click', () => setze(x => ({ ...x, s: vollerTag(x.s) }))); $('t-weg').addEventListener('click', () => setze(x => ({ ...x, s: ende({ ...(x.s.heute < x.s.ziel ? x.s : ende(x.s)), heute: 0 }) })));
@@ -197,8 +226,9 @@ $('t-neu').addEventListener('click', () => reihe(async () => { await A.leere(); 
 function halt(text) { $('warten').textContent = text; const k = document.createElement('button'); k.className = 'knopf'; k.textContent = 'Neu laden'; k.addEventListener('click', () => location.reload()); $('warten').append(document.createElement('br'), k); }
 async function start() {
   offline();
-  try { d = await Promise.race([lade(), new Promise((_, schlecht) => setTimeout(() => schlecht(Error('Zeit')), 8000))]) ?? null; } catch (e) { console.error(e); halt('Dein Stand lässt sich gerade nicht lesen. Es wurde nichts gelöscht.'); return; } // nie von vorn anfangen, nie schreiben
+  try { d = await Promise.race([lade().then(async x => { if (x) T = await holeTag(x.tag); return x; }), new Promise((_, schlecht) => setTimeout(() => schlecht(Error('Zeit')), 8000))]) ?? null; } catch (e) { console.error(e); halt('Dein Stand lässt sich gerade nicht lesen. Es wurde nichts gelöscht.'); return; } // nie von vorn anfangen, nie schreiben
   try { W = bauWelt($('welt'), { ruhig }); } catch (e) { console.error(e); halt('Dieser Browser kann die 3D-Welt nicht zeigen.'); return; }
+  wegHell = weglicht(W); weg = tagesweg({ welt: () => W, stand: () => d, tag: () => T.tag === d?.tag ? T : LEER, trage, aendere, zaehlen, offen: id => offen.get(id) || 0, frage, meldung, gib, insgesamt, heben, gleite, wegHell });
   W.proBild(jedesBild); window.Welt = W; W.z.ankunft = 0; if (d) W.z.ankunft = 1; W.zeichne(); document.body.classList.add('da'); W.start();
   if (d) hinein(); else ankunft();
   if (!TEST) installHinweis(A);

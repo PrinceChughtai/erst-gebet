@@ -27,7 +27,7 @@ body{font:17px/1.5 ui-serif,"New York","Iowan Old Style",Georgia,serif;font-vari
 .da #welt{opacity:1}
 [hidden]{display:none!important}
 button,input,textarea{font:inherit;color:inherit}
-button{cursor:pointer;background:none;border:0;min-height:44px;padding:8px 14px}
+button{touch-action:manipulation;cursor:pointer;background:none;border:0;min-height:44px;padding:8px 14px}
 :focus-visible{outline:2px solid var(--warm);outline-offset:3px}
 .schatten{text-shadow:0 0 2px var(--hof),0 0 7px var(--hof),0 0 18px var(--hof);transition:color 1.5s}
 #warten{position:fixed;inset:0;display:grid;place-items:center;margin:0;padding:24px;text-align:center;color:#a89c88;transition:opacity .8s;pointer-events:none}
@@ -56,7 +56,7 @@ dialog h3{font-weight:500;font-size:17px;margin:0 0 8px;color:#cfc4b0}
 section{position:fixed;left:50%;top:36%;width:min(100% - 40px,420px);transform:translateX(-50%);text-align:center;animation:auf 1.4s both}
 @keyframes auf{from{opacity:0}}
 h1{font-weight:500;font-size:27px;line-height:1.2;margin:0 0 18px;text-wrap:balance}
-input[type=text],input[type=date],textarea{display:block;width:100%;background:rgba(255,240,214,.07);border:0;border-bottom:1.5px solid rgba(255,209,149,.55);border-radius:6px 6px 0 0;padding:12px;font-size:19px;text-align:center;resize:none;outline:0;user-select:text;-webkit-user-select:text}
+#feld input,input[type=text],input[type=date],textarea{display:block;width:100%;background:rgba(255,240,214,.07);border:0;border-bottom:1.5px solid rgba(255,209,149,.55);border-radius:6px 6px 0 0;padding:12px;font-size:19px;text-align:center;resize:none;outline:0;user-select:text;-webkit-user-select:text}
 input[type=text]:focus,input[type=date]:focus,textarea:focus{border-color:var(--warm);background:rgba(255,240,214,.12)}
 input[type=date]{-webkit-appearance:none;appearance:none;min-height:54px}input[type=date]::-webkit-date-and-time-value{text-align:center}
 ::placeholder{color:#a39a8b;opacity:1}
@@ -71,7 +71,7 @@ small{font-size:14px;color:#b5aa97;display:block}
 .zahlen button{width:56px;height:56px;padding:0;border-radius:50%;border:1.5px solid rgba(255,209,149,.6);font-size:22px}
 .zahlen button:active{background:var(--warm);color:#2a1b08}
 #s-gebete small,#s-start small{margin-top:20px;font-size:16px;color:#d8cdb9}
-#unten{position:fixed;left:0;right:0;bottom:62px;text-align:center;pointer-events:none;transition:opacity .9s}
+#unten{position:fixed;left:0;right:0;bottom:74px;text-align:center;pointer-events:none;transition:opacity .9s}
 #unten .knopf{pointer-events:auto;margin:0 0 8px;box-shadow:0 4px 26px rgba(255,190,110,.35)}
 #unten p{margin:0;font-size:16px}
 .still #unten{opacity:0}.still #unten .knopf{pointer-events:none}
@@ -79,7 +79,7 @@ small{font-size:14px;color:#b5aa97;display:block}
 #weg.an{opacity:1}
 #hinweis,#meldung{position:fixed;left:20px;right:20px;top:60px;margin:0;text-align:center;font-size:16px;pointer-events:none;opacity:0;transition:opacity 1.2s}
 #hinweis.an,#meldung.an{opacity:1}
-#test{position:fixed;right:8px;bottom:8px;left:8px;display:flex;flex-direction:column;align-items:flex-end;pointer-events:none;font:14px/1.3 system-ui,sans-serif}
+#test{position:fixed;right:8px;bottom:68px;left:8px;display:flex;flex-direction:column;align-items:flex-end;pointer-events:none;font:14px/1.3 system-ui,sans-serif}
 #test>*{pointer-events:auto}
 #test>button{border:1.5px dashed currentColor;border-radius:8px;padding:4px 14px;background:rgba(0,0,0,.42);color:#fff}
 #testfeld{width:100%;max-width:420px;margin-bottom:8px;padding:12px 14px;border:1.5px dashed #fff;border-radius:10px;background:rgba(12,12,12,.86);color:#fff}
@@ -98,11 +98,31 @@ dialog .knopf{margin-top:8px;min-height:48px}
 #installieren{position:fixed;left:12px;right:8px;bottom:4px;display:flex;align-items:center;gap:6px;font-size:14px;line-height:1.3;color:#f6efe2;text-shadow:0 0 2px #000,0 0 7px #000,0 0 14px #000}
 #installieren p{flex:1;margin:0}#install-zu{width:44px;padding:0;font-size:22px}
 #install-ja{border:1.5px solid var(--warm);border-radius:99px}
+#leiste{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;padding:0 4px 4px;background:rgba(14,11,7,.72);color:#e6dcc9}
+#leiste button{flex:1 1 0;max-width:90px;min-height:56px;padding:12px 0 8px;font-size:14px;line-height:1.2;position:relative}
+#leiste i{display:block;position:relative;height:5px;margin:7px 2px 0;border-radius:9px;background:rgba(255,209,149,.24)}#leiste u{display:block;height:100%;width:0;border-radius:9px;background:var(--warm);transition:width .5s}
+#leiste .fertig i::after{content:"✓";position:absolute;left:50%;top:-6px;width:17px;height:17px;margin-left:-8.5px;border-radius:50%;background:var(--warm);color:#2a1b08;font:700 12px/17px system-ui,sans-serif}
+#leiste [aria-current]{color:#fff}#leiste [aria-current]::before{content:"";position:absolute;inset:4px 1px 0;border-radius:10px;background:rgba(255,209,149,.17)}
+#leiste [data-ort=horizont] i{visibility:hidden}
+#leiste:not([hidden])~#installieren{bottom:64px;background:rgba(14,11,7,.6);border-radius:12px;padding-left:10px}body:has(#leiste:not([hidden])~#installieren:not([hidden])) #unten{bottom:130px}
+#feld{position:fixed;left:8px;right:8px;bottom:max(68px,var(--tasten,0px) + 6px);max-width:460px;max-height:50vh;overflow:auto;overscroll-behavior:contain;margin:auto;padding:14px 16px 16px;border-radius:14px;background:rgba(18,14,9,.84);color:#f6efe2;font-size:16px;animation:auf .9s both}
+#feld h2{font-weight:500;font-size:21px;line-height:1.25;margin:0 0 8px}#feld p{margin:0}#feld label{display:block;margin:0 0 6px}
+#feld .kopf{display:flex;align-items:baseline;justify-content:space-between;gap:10px}#feld .info{margin-top:10px;color:#d8cdb9}
+.reihe{display:flex;gap:8px;align-items:center}.reihe input{flex:1}.reihe .knopf{margin:0;min-height:48px;padding:8px 20px;font-size:17px}
+#o-feuer textarea{text-align:left;margin-bottom:12px;font-size:17px}#o-feuer .reihe input{flex:0 1 62px;padding:10px 4px}
+#b-aendern{color:var(--warm);padding:8px 0 8px 12px;margin:-8px 0}
+.zeile{display:flex;align-items:center;gap:4px;border-top:1px solid rgba(255,209,149,.18)}.haupt{flex:1;display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:baseline;text-align:left;min-height:62px;padding:10px 0;align-content:center}
+.haupt .text{overflow-wrap:anywhere;white-space:pre-line;font-size:18px;line-height:1.45}.haupt .zahl{white-space:nowrap;font-variant-numeric:lining-nums tabular-nums;color:#d8cdb9}.haupt .balken{grid-column:1/-1;margin:6px 0 0;height:6px}.haupt:active{background:rgba(255,209,149,.12)}
+.aendern .balken{display:none}.klein{flex:none;width:44px;padding:0;font:600 19px/1 system-ui,sans-serif;color:#d8cdb9}.klein:disabled{opacity:.25}
+[aria-pressed].klein{height:44px;border-radius:50%;border:1.5px solid rgba(255,209,149,.5);color:rgba(255,209,149,.4)}.klein.an{background:var(--warm);color:#2a1b08}
+#baum-knoepfe{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}#baum-knoepfe button{border:1.5px solid rgba(255,209,149,.5);border-radius:99px}#b-neu{flex-basis:100%;background:var(--warm);color:#2a1b08}
+#eintrag{margin-top:9vh}#eintrag label{display:block;margin-bottom:14px}#e-text{text-align:start;margin-top:4px}#e-info:empty{display:none}#e-weg,#e-zu{padding:8px 12px}
+.fern #amlicht{opacity:0}body:not([data-ort=wiese]) :is(#unten,#weg,#hinweis,#installieren,#test){display:none}
 @media(max-height:620px){#s-vers{top:26%}section{top:30%}.ar{font-size:25px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body>
+<body data-ort="wiese">
 <canvas id="welt" aria-label="Eine kleine Insel mit Wiese, See, Bäumen, Tieren und Bergen. Je heller dein Licht, desto mehr siehst du."></canvas>
 <p id="warten">Einen Moment.</p>
 
@@ -124,6 +144,17 @@ dialog .knopf{margin-top:8px;min-height:48px}
 <p id="weg" class="schatten" aria-live="polite"></p>
 <p id="hinweis" class="schatten">Zieh mit dem Finger und schau dich um.</p>
 <p id="meldung" class="schatten" role="status"></p>
+
+<div id="feld" hidden>
+  <form id="o-see" hidden><h2>See: Koran</h2><label for="koran">Wie viele Verse hast du heute gelesen?</label><div class="reihe"><input type="text" inputmode="numeric" id="koran" maxlength="6" autocomplete="off" placeholder="Zahl"><button class="knopf">Eintragen</button></div><p class="info" id="koran-info"></p></form>
+  <div id="o-baum" hidden><div class="kopf"><h2>Baum: Dhikr und Dua</h2><button id="b-aendern" hidden>Bearbeiten</button></div><p class="info" id="baum-licht" style="margin:0 0 8px"></p>
+    <p id="baum-leer" hidden>Tippe auf „Eintrag hinzufügen“ und schreib deinen Text und deine Zahl hinein.</p>
+    <div id="dhikr"></div><div id="baum-knoepfe" hidden><button id="b-neu">Eintrag hinzufügen</button><button id="b-laden">Liste laden</button><button id="b-sichern">Liste sichern</button></div><input type="file" id="liste-datei" accept=".json,application/json" hidden></div>
+  <form id="o-weg" hidden><h2>Weg zum Berg: Schritte</h2><label for="schritte">Wie viele Schritte hast du heute gemacht?</label><div class="reihe"><input type="text" inputmode="numeric" id="schritte" maxlength="8" autocomplete="off" placeholder="Zahl"><button class="knopf">Eintragen</button></div><p class="info" id="schritte-info"></p></form>
+  <form id="o-feuer" hidden><h2>Lagerfeuer: Abend</h2><label for="satz">1 Satz zu deinem Tag</label><textarea id="satz" rows="2" maxlength="300"></textarea><label for="std">Bildschirmzeit heute</label><div class="reihe"><input type="text" inputmode="numeric" id="std" maxlength="2" autocomplete="off" aria-label="Stunden">Std<input type="text" inputmode="numeric" id="min" maxlength="4" autocomplete="off" aria-label="Minuten">Min<button class="knopf" style="margin-left:auto">Eintragen</button></div><p class="info" id="abend-info"></p></form>
+  <div id="o-horizont" hidden><h2>Horizont: Freunde</h2><p>Kommt später.</p></div>
+</div>
+<nav id="leiste" aria-label="Orte und Tages-Weg" hidden><button data-ort="see" data-name="See">Koran<i><u></u></i></button><button data-ort="wiese" data-name="Wiese">Gebet<i><u></u></i></button><button data-ort="baum" data-name="Großer Baum">Dhikr<i><u></u></i></button><button data-ort="weg" data-name="Weg zum Berg">Schritte<i><u></u></i></button><button data-ort="feuer" data-name="Lagerfeuer">Abend<i><u></u></i></button><button data-ort="horizont" data-name="Horizont">Freunde<i><u></u></i></button></nav>
 <div id="installieren" hidden><p id="install-text"></p><button id="install-ja" hidden>Installieren</button><button id="install-zu" aria-label="Hinweis ausblenden">×</button></div>
 
 <div id="oben" class="schatten" hidden>
@@ -154,6 +185,8 @@ dialog .knopf{margin-top:8px;min-height:48px}
   <small>Die 3D-Technik ist three.js, MIT-Lizenz, © three.js authors.</small>
   <button class="knopf" id="mehr-zu">Schließen</button>
 </dialog>
+
+<dialog id="eintrag" aria-labelledby="eintrag-t"><h2 id="eintrag-t"></h2><form id="eintrag-form"><label>Text<textarea id="e-text" rows="4" maxlength="2000" dir="auto"></textarea></label><label>Wie oft?<input type="text" inputmode="numeric" id="e-ziel" maxlength="7" autocomplete="off"></label><p id="e-info" role="status"></p><button class="knopf">Speichern</button> <button type="button" id="e-zu">Abbrechen</button><button type="button" id="e-weg" hidden>Löschen</button></form></dialog>
 
 <dialog id="frage" aria-labelledby="frage-t"><h2 id="frage-t"></h2><p id="frage-text"></p><button class="knopf" id="frage-ja"></button> <button id="frage-nein">Abbrechen</button></dialog>
 
