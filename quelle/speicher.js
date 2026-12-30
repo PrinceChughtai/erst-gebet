@@ -6,7 +6,7 @@ const umzugOrte = d => ({ ...d, v: 3, liste: [], s: { ...d.s, dhikr: 0 }, gester
 const umzugWann = d => ({ ...d, v: 4, liste: d.liste.map(e => ({ ...e, takt: 'taeglich', zeit: 'egal' })) });
 // Dhikr-Liste ab dem ersten Oeffnen: nur Namen, ohne Zahl. Feste id, denn der Umzug laeuft bei jedem Lesen, bis der Stand neu geschrieben ist
 export const vorgabe = () => [['morgenadhkar', 'Morgen-Adhkar', 'morgens'], ['astaghfirullah', 'Astaghfirullah'], ['lailahaillallah', 'La ilaha illAllah'], ['salawat', 'Salawat'], ['abendadhkar', 'Abend-Adhkar', 'abends']].map(([id, text, zeit = 'egal']) => ({ id, text, ziel: null, takt: 'taeglich', zeit }));
-const umzugVorgabe = d => ({ ...d, v: 5, liste: d.liste.length ? d.liste : vorgabe() });
+const umzugVorgabe = d => ({ ...d, v: 5, liste: d.liste.length ? d.liste : vorgabe(), zielKoran: 12 }); // 12 = das feste Ziel bis Stand 4. Wer neu beginnt, startet bei 1
 const UMZUG = { 1: umzugSerie, 2: umzugOrte, 3: umzugWann, 4: umzugVorgabe }; // { 1: … } bringt Stand 1 auf Stand 2. Alte Schritte nie entfernen
 export function umzug(d, schritte = UMZUG, ziel = V) {
   while (d.v < ziel) d = schritte[d.v](d);
@@ -17,7 +17,7 @@ export const tagVon = (d = new Date()) => `${d.getFullYear()}-${String(d.getMont
 const nr = tag => { const [j, m, t] = tag.split('-').map(Number); return Date.UTC(j, m - 1, t) / 864e5; }; // ganze Tage, Sommerzeit egal
 
 // start = "Ab wann zaehlst du?". Er bewegt nur die Tageszahl. Gebete, Licht und Folge beginnen immer heute, darum gestern: null
-export const beginn = ({ name = '', warum = '', ton = true, s, start }, heute) => ({ v: V, name, warum, ton, s: { ...NULL, ...s }, start: start && start < heute ? start : heute, tag: heute, pause: false, gestern: null, riss: false, liste: vorgabe() }); // liste = Dhikr-Liste [{ id, text, ziel, takt, zeit }], ziel null = nur abhaken, riss = Serie gerissen, der Satz dazu steht noch aus
+export const beginn = ({ name = '', warum = '', ton = true, s, start }, heute) => ({ v: V, name, warum, ton, s: { ...NULL, ...s }, start: start && start < heute ? start : heute, tag: heute, pause: false, gestern: null, riss: false, liste: vorgabe(), zielKoran: 1 }); // zielKoran = Verse am Tag, liste = Dhikr-Liste [{ id, text, ziel, takt, zeit }], ziel null = nur abhaken, riss = Serie gerissen, der Satz dazu steht noch aus
 export const vortag = tag => new Date((nr(tag) - 1) * 864e5).toISOString().slice(0, 10);
 export const montag = tag => new Date((nr(tag) - (nr(tag) + 3) % 7) * 864e5).toISOString().slice(0, 10); // Woche = Montag bis Sonntag. Tag 0 war ein Donnerstag
 export const tagZahl = (d, heute) => Math.max(1, nr(heute) - nr(d.start) + 1);
@@ -84,7 +84,8 @@ export function mische(alt, neu) { // Gleiche Eintraege aendern, neue anhaengen,
 export function pruefe(d) {
   if (!d || typeof d.name !== 'string' || typeof d.warum !== 'string') throw Error('Text');
   if (!istTag(d.tag) || !istTag(d.start)) throw Error('Tag');
-  return { v: V, name: d.name.slice(0, 24), warum: d.warum.slice(0, 200), ton: d.ton !== false, s: pruefeStand(d.s), start: d.start < d.tag ? d.start : d.tag, tag: d.tag, pause: d.pause === true, gestern: d.gestern ? { s: pruefeStand(d.gestern.s), pause: d.gestern.pause === true } : null, riss: d.riss === true, liste: pruefeListe(d.liste) };
+  if (!Number.isInteger(d.zielKoran) || d.zielKoran < 1 || d.zielKoran > 9999) throw Error('Ziel');
+  return { v: V, name: d.name.slice(0, 24), warum: d.warum.slice(0, 200), ton: d.ton !== false, s: pruefeStand(d.s), start: d.start < d.tag ? d.start : d.tag, tag: d.tag, pause: d.pause === true, gestern: d.gestern ? { s: pruefeStand(d.gestern.s), pause: d.gestern.pause === true } : null, riss: d.riss === true, liste: pruefeListe(d.liste), zielKoran: d.zielKoran };
 }
 // eintraege: Liste aus { tag, art, wert }. Je Tag und Art gibt es genau 1 Eintrag, mehrere Werte liegen als Liste in wert
 export const packen = (stand, eintraege = []) => JSON.stringify({ app: APP, stand, eintraege }, null, 1);

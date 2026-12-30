@@ -111,6 +111,9 @@ dialog .knopf{margin-top:8px;min-height:48px}
 #feld h2{font-weight:500;font-size:21px;line-height:1.25;margin:0 0 8px}#feld p{margin:0}#feld label{display:block;margin:0 0 6px}
 #feld .kopf{display:flex;align-items:baseline;justify-content:space-between;gap:10px}#feld .info{margin-top:10px;color:#d8cdb9}
 .reihe{display:flex;gap:8px;align-items:center}.reihe input{flex:1}.reihe .knopf{margin:0;min-height:48px;padding:8px 20px;font-size:17px}
+.stufe{display:flex;gap:12px;align-items:center}#feld .stufe input{flex:1;min-width:0;padding:8px;font-size:27px}.stufe button{flex:none;width:64px;min-height:54px;padding:0 0 3px;border:1.5px solid rgba(255,209,149,.6);border-radius:99px;font:500 28px/1 system-ui,sans-serif;-webkit-touch-callout:none}.stufe button:last-child{background:var(--warm);color:#2a1b08}#ziel-wahl .stufe button{background:none;color:inherit}.stufe button:active{transform:scale(.94)}
+#koran-ziel{margin:12px 0 0 auto;border:1.5px solid rgba(255,209,149,.5);border-radius:99px}#koran-ziel::after{content:"";display:inline-block;margin:0 0 3px 9px;border:5px solid transparent;border-top-color:currentColor;border-bottom:0}#koran-ziel[aria-expanded=true]::after{transform:scaleY(-1)}
+#ziel-wahl{margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,209,149,.18)}#ziele{display:flex;gap:8px;margin:0 0 12px}#ziele button{flex:1;padding:0;border:1.5px solid rgba(255,209,149,.5);border-radius:99px}#ziele [aria-pressed=true]{background:var(--warm);color:#2a1b08}
 #o-feuer textarea{text-align:left;margin-bottom:12px;font-size:17px}#o-feuer .reihe input{flex:0 1 62px;padding:10px 4px}
 #b-aendern{color:var(--warm);padding:8px 0 8px 12px;margin:-8px 0}
 .zeile{display:flex;align-items:center;gap:4px;border-top:1px solid rgba(255,209,149,.18)}.haupt{flex:1;display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:baseline;text-align:left;min-height:62px;padding:10px 0;align-content:center}
@@ -148,7 +151,9 @@ dialog .knopf{margin-top:8px;min-height:48px}
 <p id="meldung" class="schatten" role="status"></p>
 
 <div id="feld" hidden>
-  <form id="o-see" hidden><h2>See: Koran</h2><label for="koran">Wie viele Verse hast du heute gelesen?</label><div class="reihe"><input type="text" inputmode="numeric" id="koran" maxlength="6" autocomplete="off" placeholder="Zahl"><button class="knopf">Eintragen</button></div><p class="info" id="koran-info"></p></form>
+  <form id="o-see" hidden><h2>See: Koran</h2><label for="koran">Wie viele Verse hast du heute gelesen?</label><div class="stufe"><button type="button" id="koran-weniger" aria-label="1 Vers weniger">−</button><input type="text" inputmode="numeric" id="koran" maxlength="6" autocomplete="off" placeholder="0"><button type="button" id="koran-mehr" aria-label="1 Vers mehr">+</button></div>
+    <div class="kopf"><p class="info" id="koran-info"></p><button type="button" id="koran-ziel" aria-expanded="false" aria-controls="ziel-wahl"></button></div>
+    <div id="ziel-wahl" hidden><label for="ziel">Dein Ziel am Tag</label><div id="ziele"><button type="button">1</button><button type="button">5</button><button type="button">10</button><button type="button">20</button><button type="button">50</button></div><div class="stufe"><button type="button" id="ziel-weniger" aria-label="Ziel 1 kleiner">−</button><input type="text" inputmode="numeric" id="ziel" maxlength="6" autocomplete="off"><button type="button" id="ziel-mehr" aria-label="Ziel 1 größer">+</button></div></div></form>
   <div id="o-baum" hidden><div class="kopf"><h2>Baum: Dhikr und Dua</h2><button id="b-aendern" hidden>Bearbeiten</button></div><p class="info" id="baum-licht" style="margin:0 0 8px"></p>
     <p id="baum-leer" hidden>Tippe auf „Eintrag hinzufügen“ und schreib deinen Text hinein. Mit Zahl zählst du, ohne Zahl hakst du ab.</p>
     <div id="dhikr"></div><div id="baum-knoepfe" hidden><button id="b-neu">Eintrag hinzufügen</button><button id="b-laden">Liste laden</button><button id="b-sichern">Liste sichern</button></div><input type="file" id="liste-datei" accept=".json,application/json" hidden></div>
