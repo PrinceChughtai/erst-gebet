@@ -1,14 +1,15 @@
 // Orte und Tages-Weg: 6 Orte unten in der Leiste, je Ort ein Feld. Rechnen und Anzeigen. Speichern und Licht macht ablauf.js.
 import * as S from './speicher.js';
-export const ORTE = ['see', 'wiese', 'baum', 'weg', 'feuer', 'horizont'], ZIEL = { schritte: 10000 }, HOECHSTENS = { koran: 9999, schritte: 200000 };
+export const ORTE = ['see', 'wiese', 'baum', 'weg', 'feuer', 'horizont'], ZIEL = { schritte: 10000 }, HOECHSTENS = { koran: 9999, ziel: 9999, schritte: 200000, minuten: 1440 };
 const HEBEN = { wiese: .07, see: .15, baum: .2, weg: .15, feuer: .2, horizont: .1 };
 const $ = id => document.getElementById(id), tausend = n => n.toLocaleString('de-DE'), ganz = x => Number.isInteger(x) && x >= 0 ? x : 0, eins = x => Math.min(1, x);
 const bau = (art, klasse, text = '') => { const e = document.createElement(art); e.className = klasse; e.textContent = text; return e; };
 
+const leseAbend = a => ({ satz: typeof a?.satz === 'string' ? a.satz : '', minuten: Number.isInteger(a?.minuten) ? a.minuten : null });
 // Eintraege eines Tages lesen. Unbekanntes gilt als leer, die App stuerzt daran nie ab
 export function lesen(liste = []) {
   const w = art => liste.find(e => e.art === art)?.wert, a = w('abend'), d = w('dhikr'), o = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
-  return { koran: ganz(w('koran')), schritte: ganz(w('schritte')), abend: { satz: typeof o(a).satz === 'string' ? a.satz : '', minuten: Number.isInteger(o(a).minuten) ? a.minuten : null },
+  return { koran: ganz(w('koran')), schritte: ganz(w('schritte')), abend: leseAbend(a),
     dhikr: Object.fromEntries(Object.entries(o(d)).filter(([, x]) => Number.isInteger(x?.n) && x.n >= 0)) };
 }
 const soll = e => e.ziel ?? 1, woechentlich = e => e.takt === 'woechentlich', wann = e => [woechentlich(e) && 'jede Woche', e.zeit !== 'egal' && e.zeit].filter(Boolean).join(', '); // ziel null = nur abhaken
@@ -33,9 +34,10 @@ export function tagesweg(h) {
     for (const b of $('leiste').children) b.dataset.ort === ort ? b.setAttribute('aria-current', 'location') : b.removeAttribute('aria-current');
     zeige();
   }
+  const eigen = satz => !!satz && ![...$('tagwort').children].some(b => b.textContent === satz);
   function setz(id, wert) { if (document.activeElement !== $(id)) $(id).value = wert; }
   function zeige() {
-    if (!h.stand()) return; const d = { ...h.stand(), zielKoran: zahl('ziel') }, g = h.tag().gestern, t = { ...h.tag().heute, koran: zahl('koran') }, a = anteile(d, t, n);
+    if (!h.stand()) return; const d = { ...h.stand(), zielKoran: zahl('ziel') }, g = h.tag().gestern, w = h.tag().heute, t = { ...w, koran: zahl('koran'), schritte: zahl('schritte'), abend: { ...w.abend, minuten: ZAHL.minuten.leer() && !getippt.minuten ? null : zahl('minuten') } }, a = anteile(d, t, n);
     for (const b of $('leiste').children) {
       const x = a[b.dataset.ort], fertig = x >= 1; b.classList.toggle('fertig', fertig); b.querySelector('u').style.width = Math.floor(x * 100) + '%';
       b.setAttribute('aria-label', b.dataset.ort === 'horizont' ? 'Horizont: Freunde' : `${b.dataset.name}: ${b.textContent.trim()}, ${fertig ? 'geschafft' : Math.floor(x * 100) + ' Prozent'}`);
@@ -44,9 +46,11 @@ export function tagesweg(h) {
     setz('koran', t.koran ? tausend(t.koran) : ''); $('koran-info').textContent = g.koran ? `Gestern ${tausend(g.koran)}` : '';
     setz('ziel', tausend(d.zielKoran)); $('koran-ziel').textContent = `Ziel: ${d.zielKoran === 1 ? '1 Vers' : tausend(d.zielKoran) + ' Verse'}`; $('koran-ziel').setAttribute('aria-expanded', zielAuf); $('ziel-wahl').hidden = !zielAuf;
     for (const b of $('ziele').children) b.setAttribute('aria-pressed', +b.textContent === d.zielKoran);
-    setz('schritte', t.schritte ? tausend(t.schritte) : ''); $('schritte-info').textContent = `Heute ${tausend(t.schritte)} von ${tausend(ZIEL.schritte)}.` + (g.schritte ? ` Gestern ${tausend(g.schritte)}.` : '');
-    const m = t.abend.minuten; setz('satz', t.abend.satz); setz('std', m === null ? '' : Math.floor(m / 60)); setz('min', m === null ? '' : m % 60);
-    $('abend-info').textContent = (m === null ? '' : `Heute ${zeit(m)}. `) + (g.abend.minuten === null ? '' : `Gestern ${zeit(g.abend.minuten)}.`);
+    setz('schritte', t.schritte ? tausend(t.schritte) : ''); $('schritte-info').textContent = `von ${tausend(ZIEL.schritte)}` + (g.schritte ? ` · Gestern ${tausend(g.schritte)}` : '');
+    const m = t.abend.minuten; setz('satz', eigen(t.abend.satz) ? t.abend.satz : ''); setz('std', m === null ? '' : Math.floor(m / 60)); setz('min', m === null ? '' : m % 60);
+    $('abend-info').textContent = g.abend.minuten === null ? '' : `Gestern ${zeit(g.abend.minuten)}`;
+    $('satz').rows = 1 + ($('tagwort').hidden = eigen(t.abend.satz)); // ein eigener Satz wird nie von einem Tipp ersetzt
+    for (const [i, x] of [['tagwort', t.abend.satz], ['wege', tausend(t.schritte)], ['stunden', m === null ? '' : m / 60 + ' Std']]) for (const b of $(i).children) b.setAttribute('aria-pressed', b.textContent === x);
     $('baum-licht').textContent = d.pause ? 'Pause' : 'Dein Licht: ' + d.s.licht.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
     baum(d);
   }
@@ -93,42 +97,49 @@ export function tagesweg(h) {
   });
 
   // ---- „− Zahl +“: sofort zeigen, dann speichern. Gespeichert wird der Schritt, nicht die Zahl. So geht bei schnellen Tipps nichts verloren ----
-  const ZAHL = { koran: { ab: 0, da: () => h.tag().heute.koran, schreib: fn => h.trage('koran', x => fn(ganz(x))) }, ziel: { ab: 1, da: () => h.stand().zielKoran, schreib: fn => h.aendere(x => ({ ...x, zielKoran: fn(x.zielKoran) })) } };
-  const klemme = (id, x) => Math.max(ZAHL[id].ab, Math.min(HOECHSTENS.koran, x)); function zahl(id) { return klemme(id, ZAHL[id].da() + (getippt[id] || 0)); }
+  const ZAHL = { // um = 1 Tipp, weit = beim langen Halten, beides auf runde Zahlen
+    koran: { ab: 0, um: 1, weit: 5, da: () => h.tag().heute.koran, schreib: fn => h.trage('koran', x => fn(ganz(x))) },
+    ziel: { ab: 1, um: 1, weit: 5, da: () => h.stand().zielKoran, schreib: fn => h.aendere(x => ({ ...x, zielKoran: fn(x.zielKoran) })) },
+    schritte: { ab: 0, um: 500, weit: 1000, da: () => h.tag().heute.schritte, schreib: fn => h.trage('schritte', x => fn(ganz(x))) },
+    minuten: { ab: 0, um: 15, weit: 60, leer: () => h.tag().heute.abend.minuten === null, da: () => h.tag().heute.abend.minuten ?? 0, schreib: fn => h.trage('abend', x => { const a = leseAbend(x); return { ...a, minuten: fn(a.minuten ?? 0) }; }) } }; // leer = noch nichts eingetragen, 0 Minuten ist ein Eintrag
+  const klemme = (id, x) => Math.max(ZAHL[id].ab, Math.min(HOECHSTENS[id], x)); function zahl(id) { return klemme(id, ZAHL[id].da() + (getippt[id] || 0)); }
   function stelle(id, wert) { // false = Grenze erreicht
-    const war = zahl(id), plus = klemme(id, wert) - war; if (!plus) return false;
+    const war = zahl(id), plus = klemme(id, wert) - war; if (!plus && !ZAHL[id].leer?.()) return false;
     getippt[id] = (getippt[id] || 0) + plus; zeige(); ZAHL[id].schreib(x => klemme(id, x + plus)).then(() => { getippt[id] -= plus; zeige(); }); return true;
   }
   const feldZu = () => { if (document.activeElement?.matches('#feld input')) document.activeElement.blur(); }; // speichert erst, was im Feld steht
-  for (const id of ['koran', 'ziel']) for (const [k, um] of [['weniger', -1], ['mehr', 1]]) { // 1 Tipp = 1. Halten laeuft weiter, nach 15 Schritten in Fuenfern
+  const naechste = (x, hin, w) => (hin > 0 ? Math.floor(x / w) + 1 : Math.ceil(x / w) - 1) * w; // naechste runde Zahl
+  for (const id in ZAHL) for (const [k, hin] of [['weniger', -1], ['mehr', 1]]) { // Halten laeuft weiter, nach 15 Schritten in grossen Spruengen
     const b = $(id + '-' + k); let uhr = 0, lief = 0; const halt = () => clearTimeout(uhr);
-    const lauf = () => { if (!lief++) feldZu(); const x = zahl(id); if (!b.offsetParent || !stelle(id, lief < 16 ? x + um : (um > 0 ? Math.floor(x / 5) + 1 : Math.ceil(x / 5) - 1) * 5)) return; uhr = setTimeout(lauf, 110); };
+    const lauf = () => { if (!lief++) feldZu(); const x = zahl(id); if (!b.offsetParent || !stelle(id, naechste(x, hin, lief < 16 ? ZAHL[id].um : ZAHL[id].weit))) return; uhr = setTimeout(lauf, 110); };
     b.addEventListener('pointerdown', () => { halt(); lief = 0; uhr = setTimeout(lauf, 450); });
     for (const x of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(x, halt);
-    b.addEventListener('click', e => { if (lief && e.detail) return; feldZu(); stelle(id, zahl(id) + um); }); // nach dem Halten zaehlt das Loslassen nicht. detail 0 = Tastatur
+    b.addEventListener('click', e => { if (lief && e.detail) return; feldZu(); stelle(id, naechste(zahl(id), hin, ZAHL[id].um)); }); // nach dem Halten zaehlt das Loslassen nicht. detail 0 = Tastatur
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
-  for (const id of ['koran', 'ziel']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+  for (const e of document.querySelectorAll('.stufe input')) { e.addEventListener('keydown', x => { if (x.key === 'Enter') e.blur(); }); e.addEventListener('focus', () => e.select()); } // antippen und gleich neu schreiben
   $('koran-ziel').addEventListener('click', () => { zielAuf = !zielAuf; zeige(); if (zielAuf) $('ziel-wahl').scrollIntoView({ block: 'nearest' }); });
   $('ziele').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') stelle('ziel', +e.target.textContent); });
 
-  // ---- Eintragen: See, Weg, Feuer. Speichert beim Knopf und beim Verlassen des Felds ----
+  for (const [i, id, mal] of [['wege', 'schritte', 1], ['stunden', 'minuten', 60]]) $(i).addEventListener('click', e => { if (e.target.tagName === 'BUTTON') stelle(id, parseInt(e.target.textContent.replace('.', '')) * mal); });
+  const satzNeu = satz => h.trage('abend', x => ({ ...leseAbend(x), satz }));
+  $('tagwort').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') satzNeu(e.target.getAttribute('aria-pressed') === 'true' ? '' : e.target.textContent); });
+
+  // ---- Schreiben geht weiter: See, Weg, Feuer. Speichert beim Verlassen des Felds ----
   function zahlAus(id) { const s = $(id).value.replace(/[.\s]/g, ''); return s === '' ? null : /^\d+$/.test(s) ? +s : NaN; }
   const falsch = (grenze, ab = '') => { h.meldung(`Schreib eine ganze Zahl ${ab}bis ${tausend(grenze)}.`); zeige(); };
-  function zahlFeld(art) {
-    const x = zahlAus(art) ?? 0; if (!(x <= HOECHSTENS[art])) return falsch(HOECHSTENS[art]);
-    if (x !== h.tag().heute[art]) h.trage(art, () => x); else zeige();
-  }
-  function koranFeld(e) { // leer: 0 Verse, beim Ziel bleibt das alte
-    const id = e?.target.id === 'ziel' ? 'ziel' : 'koran', { ab } = ZAHL[id], x = zahlAus(id) ?? (ab ? zahl(id) : 0);
-    if (!(x >= ab && x <= HOECHSTENS.koran)) return falsch(HOECHSTENS.koran, ab ? 'von 1 ' : ''); if (!stelle(id, x)) zeige();
+  function zahlFeld(id) { // leer: 0, beim Ziel bleibt das alte
+    const { ab } = ZAHL[id], x = zahlAus(id) ?? (ab ? zahl(id) : 0);
+    if (!(x >= ab && x <= HOECHSTENS[id])) return falsch(HOECHSTENS[id], ab ? 'von 1 ' : ''); if (!stelle(id, x)) zeige();
   }
   function abend() {
-    const satz = $('satz').value.trim(), s = zahlAus('std'), m = zahlAus('min'), minuten = s === null && m === null ? null : (s ?? 0) * 60 + (m ?? 0), alt = h.tag().heute.abend;
-    if (minuten !== null && !(minuten <= 1440)) return falsch(24);
-    if (satz !== alt.satz || minuten !== alt.minuten) h.trage('abend', () => ({ satz, minuten })); else zeige();
+    const satz = $('satz').value.trim(), s = zahlAus('std'), m = zahlAus('min'), leer = s === null && m === null, minuten = (s ?? 0) * 60 + (m ?? 0);
+    const war = h.tag().heute.abend.satz; if (satz ? satz !== war : eigen(war)) satzNeu(satz);
+    if (!leer && !(minuten <= 1440)) return falsch(24);
+    if (!leer) { if (minuten !== zahl('minuten') || ZAHL.minuten.leer()) stelle('minuten', minuten); } else if (!ZAHL.minuten.leer()) h.trage('abend', x => ({ ...leseAbend(x), minuten: null }));
+    zeige();
   }
-  for (const [id, fn] of [['o-see', koranFeld], ['o-weg', () => zahlFeld('schritte')], ['o-feuer', abend]]) {
+  for (const [id, fn] of [['o-see', e => zahlFeld(e?.target.id === 'ziel' ? 'ziel' : 'koran')], ['o-weg', () => zahlFeld('schritte')], ['o-feuer', abend]]) {
     $(id).addEventListener('submit', e => { e.preventDefault(); const war = document.activeElement; if (war?.matches('input,textarea')) war.blur(); fn(); }); $(id).addEventListener('change', fn);
   }
   $('leiste').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.ort !== ort) gehe(b.dataset.ort); });
