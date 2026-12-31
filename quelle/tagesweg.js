@@ -1,15 +1,18 @@
 // Orte und Tages-Weg: 6 Orte unten in der Leiste, je Ort ein Feld. Rechnen und Anzeigen. Speichern und Licht macht ablauf.js.
 import * as S from './speicher.js';
-export const ORTE = ['see', 'wiese', 'baum', 'weg', 'feuer', 'horizont'], ZIEL = { schritte: 10000 }, HOECHSTENS = { koran: 9999, ziel: 9999, schritte: 200000, minuten: 1440 };
+export const ORTE = ['see', 'wiese', 'baum', 'weg', 'feuer', 'horizont'], ZIEL = { schritte: 10000 }, HOECHSTENS = { koran: 9999, ziel: 9999, schritte: 100000, minuten: 1440 };
 const HEBEN = { wiese: .07, see: .15, baum: .2, weg: .15, feuer: .2, horizont: .1 };
 const $ = id => document.getElementById(id), tausend = n => n.toLocaleString('de-DE'), ganz = x => Number.isInteger(x) && x >= 0 ? x : 0, eins = x => Math.min(1, x);
 const bau = (art, klasse, text = '') => { const e = document.createElement(art); e.className = klasse; e.textContent = text; return e; };
 
 const leseAbend = a => ({ satz: typeof a?.satz === 'string' ? a.satz : '', minuten: Number.isInteger(a?.minuten) ? a.minuten : null });
+const leseSchritte = x => Number.isInteger(x) ? { handy: ganz(x) || null, dazu: 0 } : { handy: Number.isInteger(x?.handy) && x.handy >= 0 ? x.handy : null, dazu: ganz(x?.dazu) }; // bis Runde 4 eine Zahl: gilt als „vom Handy“, sonst zaehlt der Tag des Updates nach dem Holen doppelt
+// Text aus der Zwischenablage: genau 1 ganze Zahl bis 100.000, Tausender-Punkte erlaubt. So fallen Text, 6-stellige SMS-Codes und fuehrende Nullen durch. Sonst null
+export function handyZahl(text) { const s = String(text).trim(), n = /^(0|[1-9]\d*|[1-9]\d{0,2}([., \u00a0\u202f'’]\d{3})+)$/.test(s) ? +s.replace(/\D/g, '') : NaN; return n <= HOECHSTENS.schritte ? n : null; }
 // Eintraege eines Tages lesen. Unbekanntes gilt als leer, die App stuerzt daran nie ab
 export function lesen(liste = []) {
-  const w = art => liste.find(e => e.art === art)?.wert, a = w('abend'), d = w('dhikr'), o = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
-  return { koran: ganz(w('koran')), schritte: ganz(w('schritte')), abend: leseAbend(a),
+  const w = art => liste.find(e => e.art === art)?.wert, a = w('abend'), d = w('dhikr'), { handy, dazu } = leseSchritte(w('schritte')), o = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+  return { koran: ganz(w('koran')), schritte: (handy ?? 0) + dazu, handy, dazu, abend: leseAbend(a),
     dhikr: Object.fromEntries(Object.entries(o(d)).filter(([, x]) => Number.isInteger(x?.n) && x.n >= 0)) };
 }
 const soll = e => e.ziel ?? 1, woechentlich = e => e.takt === 'woechentlich', wann = e => [woechentlich(e) && 'jede Woche', e.zeit !== 'egal' && e.zeit].filter(Boolean).join(', '); // ziel null = nur abhaken
@@ -37,7 +40,7 @@ export function tagesweg(h) {
   const eigen = satz => !!satz && ![...$('tagwort').children].some(b => b.textContent === satz);
   function setz(id, wert) { if (document.activeElement !== $(id)) $(id).value = wert; }
   function zeige() {
-    if (!h.stand()) return; const d = { ...h.stand(), zielKoran: zahl('ziel') }, g = h.tag().gestern, w = h.tag().heute, t = { ...w, koran: zahl('koran'), schritte: zahl('schritte'), abend: { satz: satzOffen ?? w.abend.satz, minuten: ZAHL.minuten.leer() && !getippt.minuten ? null : zahl('minuten') } }, a = anteile(d, t, n);
+    if (!h.stand()) return; const d = { ...h.stand(), zielKoran: zahl('ziel') }, g = h.tag().gestern, w = h.tag().heute, t = { ...w, koran: zahl('koran'), schritte: (w.handy ?? 0) + zahl('schritte'), abend: { satz: satzOffen ?? w.abend.satz, minuten: ZAHL.minuten.leer() && !getippt.minuten ? null : zahl('minuten') } }, a = anteile(d, t, n);
     for (const b of $('leiste').children) {
       const x = a[b.dataset.ort], fertig = x >= 1; b.classList.toggle('fertig', fertig); b.querySelector('u').style.width = Math.floor(x * 100) + '%';
       b.setAttribute('aria-label', b.dataset.ort === 'horizont' ? 'Horizont: Freunde' : `${b.dataset.name}: ${b.textContent.trim()}, ${fertig ? 'geschafft' : Math.floor(x * 100) + ' Prozent'}`);
@@ -46,11 +49,11 @@ export function tagesweg(h) {
     setz('koran', t.koran ? tausend(t.koran) : ''); $('koran-info').textContent = g.koran ? `Gestern ${tausend(g.koran)}` : '';
     setz('ziel', tausend(d.zielKoran)); $('koran-ziel').textContent = `Ziel: ${d.zielKoran === 1 ? '1 Vers' : tausend(d.zielKoran) + ' Verse'}`; $('koran-ziel').setAttribute('aria-expanded', zielAuf); $('ziel-wahl').hidden = !zielAuf;
     for (const b of $('ziele').children) b.setAttribute('aria-pressed', +b.textContent === d.zielKoran);
-    setz('schritte', t.schritte ? tausend(t.schritte) : ''); $('schritte-info').textContent = `von ${tausend(ZIEL.schritte)}` + (g.schritte ? ` · Gestern ${tausend(g.schritte)}` : '');
+    const dazu = zahl('schritte'); setz('schritte', dazu ? tausend(dazu) : ''); $('schritte-summe').textContent = tausend(t.schritte); $('handy').textContent = w.handy === null ? '–' : tausend(w.handy); $('handy-weg').hidden = w.handy === null; $('schritte-info').textContent = `von ${tausend(ZIEL.schritte)}` + (g.schritte ? ` · Gestern ${tausend(g.schritte)}` : '');
     const m = t.abend.minuten; setz('satz', eigen(t.abend.satz) ? t.abend.satz : ''); setz('std', m === null ? '' : Math.floor(m / 60)); setz('min', m === null ? '' : m % 60);
     $('abend-info').textContent = g.abend.minuten === null ? '' : `Gestern ${zeit(g.abend.minuten)}`;
     $('satz').rows = 1 + ($('tagwort').hidden = eigen(t.abend.satz)); // ein eigener Satz wird nie von einem Tipp ersetzt
-    for (const [i, x] of [['tagwort', t.abend.satz], ['wege', tausend(t.schritte)], ['stunden', m === null ? '' : m / 60 + ' Std']]) for (const b of $(i).children) b.setAttribute('aria-pressed', b.textContent === x);
+    for (const [i, x] of [['tagwort', t.abend.satz], ['wege', tausend(dazu)], ['stunden', m === null ? '' : m / 60 + ' Std']]) for (const b of $(i).children) b.setAttribute('aria-pressed', b.textContent === x);
     $('baum-licht').textContent = d.pause ? 'Pause' : 'Dein Licht: ' + d.s.licht.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
     baum(d);
   }
@@ -100,7 +103,7 @@ export function tagesweg(h) {
   const ZAHL = { // um = 1 Tipp, weit = beim langen Halten, beides auf runde Zahlen
     koran: { ab: 0, um: 1, weit: 5, da: () => h.tag().heute.koran, schreib: fn => h.trage('koran', x => fn(ganz(x))) },
     ziel: { ab: 1, um: 1, weit: 5, da: () => h.stand().zielKoran, schreib: fn => h.aendere(x => ({ ...x, zielKoran: fn(x.zielKoran) })) },
-    schritte: { ab: 0, um: 500, weit: 1000, da: () => h.tag().heute.schritte, schreib: fn => h.trage('schritte', x => fn(ganz(x))) },
+    schritte: { ab: 0, um: 500, weit: 1000, da: () => h.tag().heute.dazu, schreib: fn => h.trage('schritte', x => { const s = leseSchritte(x); return { ...s, dazu: fn(s.dazu) }; }) }, // das Feld ist nur „Dazu“, die Handy-Zahl kommt vom Holen
     minuten: { ab: 0, um: 15, weit: 60, leer: () => h.tag().heute.abend.minuten === null, da: () => h.tag().heute.abend.minuten ?? 0, schreib: fn => h.trage('abend', x => { const a = leseAbend(x); return { ...a, minuten: fn(a.minuten ?? 0) }; }) } }; // leer = noch nichts eingetragen, 0 Minuten ist ein Eintrag
   const klemme = (id, x) => Math.max(ZAHL[id].ab, Math.min(HOECHSTENS[id], x)); function zahl(id) { return klemme(id, ZAHL[id].da() + (getippt[id] || 0)); }
   function stelle(id, wert) { // false = Grenze erreicht
@@ -124,6 +127,18 @@ export function tagesweg(h) {
   $('ziele').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') stelle('ziel', +e.target.textContent); });
 
   for (const [i, id, mal] of [['wege', 'schritte', 1], ['stunden', 'minuten', 60]]) $(i).addEventListener('click', e => { if (e.target.tagName === 'BUTTON') stelle(id, parseInt(e.target.textContent.replace('.', '')) * mal); });
+  // ---- Handy-Schritte: ein Kurzbefehl legt die Zahl in die Zwischenablage. Holen ersetzt „vom Handy“, addiert nie, „Dazu“ bleibt. iOS fragt vor dem Lesen mit „Einfügen“ ----
+  const handySchritte = handy => h.trage('schritte', x => ({ ...leseSchritte(x), handy })); let holt = 0;
+  $('handy-holen').hidden = !navigator.clipboard?.readText;
+  $('handy-holen').addEventListener('click', async () => {
+    feldZu(); const mein = ++holt; let text; try { text = await navigator.clipboard.readText(); } catch { text = null; }
+    if (mein !== holt) return; // 2-mal getippt: nur der letzte Tipp zaehlt
+    if (text === null) return h.meldung('Nicht geholt. Tippe auf „Holen“ und dann auf „Einfügen“.');
+    const n = handyZahl(text); if (n === null) return h.meldung('Keine Schrittzahl gefunden. Starte zuerst den Kurzbefehl.');
+    if (n && n === h.tag().gestern.handy) return h.meldung('Das ist die Zahl von gestern. Starte zuerst den Kurzbefehl.');
+    if (await handySchritte(n)) h.meldung(`Geholt: ${tausend(n)} Schritte.`);
+  });
+  $('handy-weg').addEventListener('click', async () => { if (await h.frage('Handy-Schritte entfernen?', 'Deine eigenen Schritte bleiben.', 'Entfernen')) handySchritte(null); });
   const satzNeu = satz => { satzOffen = satz; zeige(); h.trage('abend', x => ({ ...leseAbend(x), satz })).then(() => { if (satzOffen === satz) satzOffen = null; zeige(); }); };
   $('tagwort').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') satzNeu(e.target.getAttribute('aria-pressed') === 'true' ? '' : e.target.textContent); });
 

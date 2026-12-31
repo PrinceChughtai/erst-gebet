@@ -96,7 +96,7 @@ export function auspacken(text) {
 }
 
 // ---- Ablage. Im Testmodus eine eigene Datenbank im Arbeitsspeicher, nie die echten Daten ----
-// Zwei Faecher: daten (stand, hinweis-weg) und eintraege (Schluessel [tag, art]; koran und schritte = Zahl, abend = { satz, minuten }, dhikr = { id: { n, ziel, text } }, bei Haken ohne Zahl dazu plus und tipp).
+// Zwei Faecher: daten (stand, hinweis-weg) und eintraege (Schluessel [tag, art]; koran = Zahl, schritte = { handy, dazu } (bis Runde 4 eine Zahl), abend = { satz, minuten }, dhikr = { id: { n, ziel, text } }, bei Haken ohne Zahl dazu plus und tipp).
 // Eine neue Art braucht keinen Umbau. Neue Faecher: DB + 1 und in baue() einen Schritt anhaengen. Dort nie etwas loeschen.
 // Fehler beim Lesen heisst NICHT leer: dann nie neu anfangen und nie schreiben.
 const DB = 1;
