@@ -70,7 +70,8 @@ small{font-size:14px;color:#b5aa97;display:block}
 .zahlen{display:flex;justify-content:center;gap:10px}
 .zahlen button{width:56px;height:56px;padding:0;border-radius:50%;border:1.5px solid rgba(255,209,149,.6);font-size:22px}
 .zahlen button:active{background:var(--warm);color:#2a1b08}
-#s-gebete small,#s-start small{margin-top:20px;font-size:16px;color:#d8cdb9}
+#s-gebete small{margin-top:20px;font-size:16px;color:#d8cdb9}#tag1{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:22px;font-size:16px;color:#d8cdb9}#tag1 input{width:auto;min-height:44px;padding:6px 10px;font-size:16px}
+#antworten{display:grid;gap:10px;margin:0 0 14px}#antworten button{min-height:52px;border:1.5px solid rgba(255,209,149,.6);border-radius:99px;font-size:18px}#antworten button:active{background:var(--warm);color:#2a1b08}.schreibt #antworten{display:none}#warum:placeholder-shown+.knopf{background:none;color:inherit;border:1.5px solid rgba(255,209,149,.35)}
 #unten{position:fixed;left:0;right:0;bottom:74px;text-align:center;pointer-events:none;transition:opacity .9s}
 #unten .knopf{pointer-events:auto;margin:0 0 8px;box-shadow:0 4px 26px rgba(255,190,110,.35)}
 #unten p{margin:0;font-size:16px}
@@ -134,7 +135,7 @@ dialog .knopf{margin-top:8px;min-height:48px}
 <div id="amlicht" class="schatten" hidden><b id="wer"></b><span id="prozent" hidden></span></div>
 
 <section id="s-name" hidden><form><h1>Wie heißt du?</h1><input type="text" id="name" maxlength="24" autocomplete="off" autocapitalize="words" enterkeyhint="done" aria-label="Dein Name"><button class="knopf">Weiter</button></form></section>
-<section id="s-warum" hidden><form><h1>Warum bist du hier?</h1><textarea id="warum" rows="2" maxlength="200" placeholder="In deinen Worten" aria-label="Deine Antwort"></textarea><button class="knopf">Weiter</button></form></section>
+<section id="s-warum" hidden><form><h1>Warum bist du hier?</h1><div id="antworten"><button type="button">Ich will regelmäßiger beten.</button><button type="button">Ich will weniger ans Handy.</button><button type="button">Ich will ruhiger werden.</button></div><textarea id="warum" rows="1" maxlength="200" placeholder="Oder in deinen Worten" aria-label="Deine Antwort"></textarea><button class="knopf">Weiter</button></form></section>
 <section id="s-vers" hidden>
   <p class="worte" id="worte"></p>
   <p class="ar" lang="ar" dir="rtl">وَمَا خَلَقْتُ الْجِنَّ وَالْإِنسَ إِلَّا لِيَعْبُدُونِ</p>
@@ -142,8 +143,7 @@ dialog .knopf{margin-top:8px;min-height:48px}
   <small>Koran 51:56. Übersetzung: Bubenheim &amp; Elyas, über quran.com</small>
   <button class="knopf" id="vers-weiter">Weiter</button>
 </section>
-<section id="s-gebete" hidden><h1>Wie viele Gebete betest du gerade sicher?</h1><div class="zahlen"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button></div><small>Damit fängst du an. Das Ziel sind alle 5.</small></section>
-<section id="s-start" hidden><form><h1>Ab wann zählst du?</h1><input type="date" id="start" min="2000-01-01" required aria-label="Dein erster Tag"><small>Dieser Tag ist dein Tag 1.</small><button class="knopf">Los</button></form></section>
+<section id="s-gebete" hidden><h1>Wie viele Gebete betest du gerade sicher?</h1><div class="zahlen"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button></div><small>Damit fängst du an. Das Ziel sind alle 5.</small><label id="tag1">Dein Tag 1 <input type="date" id="start" min="2000-01-01"></label></section>
 
 <div id="unten" class="schatten" hidden><button class="knopf" id="gebetet">Ich habe gebetet</button><button class="knopf" id="pause-ende" hidden>Pause beenden</button><p id="heute"></p></div>
 <p id="weg" class="schatten" aria-live="polite"></p>

@@ -21,7 +21,7 @@ const zeit = m => `${Math.floor(m / 60)} Std ${m % 60} Min`;
 
 // h: { welt(), stand() -> d, tag() -> { heute, gestern, woche }, trage(art, fn), aendere(fn), zaehlen(id, n), zurueck(id), offen(id), frage, meldung, gib(text, name), insgesamt(id), heben, gleite }
 export function tagesweg(h) {
-  const getippt = {}; // je Zahl: schon sichtbar, aber noch nicht gespeichert
+  const getippt = {}, wartet = {}; let satzOffen = null; // schon sichtbar, aber noch nicht gespeichert
   let ort = 'wiese', aendern = false, zielAuf = false, gebaut = '', reihen = new Map(), wahl = null;
   const n = e => (h.tag().heute.dhikr[e.id]?.n || 0) + (woechentlich(e) && h.tag().woche[e.id] || 0) + h.offen(e.id);
 
@@ -37,7 +37,7 @@ export function tagesweg(h) {
   const eigen = satz => !!satz && ![...$('tagwort').children].some(b => b.textContent === satz);
   function setz(id, wert) { if (document.activeElement !== $(id)) $(id).value = wert; }
   function zeige() {
-    if (!h.stand()) return; const d = { ...h.stand(), zielKoran: zahl('ziel') }, g = h.tag().gestern, w = h.tag().heute, t = { ...w, koran: zahl('koran'), schritte: zahl('schritte'), abend: { ...w.abend, minuten: ZAHL.minuten.leer() && !getippt.minuten ? null : zahl('minuten') } }, a = anteile(d, t, n);
+    if (!h.stand()) return; const d = { ...h.stand(), zielKoran: zahl('ziel') }, g = h.tag().gestern, w = h.tag().heute, t = { ...w, koran: zahl('koran'), schritte: zahl('schritte'), abend: { satz: satzOffen ?? w.abend.satz, minuten: ZAHL.minuten.leer() && !getippt.minuten ? null : zahl('minuten') } }, a = anteile(d, t, n);
     for (const b of $('leiste').children) {
       const x = a[b.dataset.ort], fertig = x >= 1; b.classList.toggle('fertig', fertig); b.querySelector('u').style.width = Math.floor(x * 100) + '%';
       b.setAttribute('aria-label', b.dataset.ort === 'horizont' ? 'Horizont: Freunde' : `${b.dataset.name}: ${b.textContent.trim()}, ${fertig ? 'geschafft' : Math.floor(x * 100) + ' Prozent'}`);
@@ -96,7 +96,7 @@ export function tagesweg(h) {
     if (await h.aendere(x => ({ ...x, liste: S.mische(x.liste, neu) }))) h.meldung(`Geladen: ${neu.length === 1 ? '1 Eintrag' : neu.length + ' Einträge'}.`);
   });
 
-  // ---- „− Zahl +“: sofort zeigen, dann speichern. Gespeichert wird der Schritt, nicht die Zahl. So geht bei schnellen Tipps nichts verloren ----
+  // ---- „− Zahl +“: sofort zeigen, dann speichern. Gespeichert wird der Schritt, nicht die Zahl. So geht bei schnellen Tipps nichts verloren. Was sich beim Halten staut, geht zusammen in 1 Schreiben ----
   const ZAHL = { // um = 1 Tipp, weit = beim langen Halten, beides auf runde Zahlen
     koran: { ab: 0, um: 1, weit: 5, da: () => h.tag().heute.koran, schreib: fn => h.trage('koran', x => fn(ganz(x))) },
     ziel: { ab: 1, um: 1, weit: 5, da: () => h.stand().zielKoran, schreib: fn => h.aendere(x => ({ ...x, zielKoran: fn(x.zielKoran) })) },
@@ -105,7 +105,9 @@ export function tagesweg(h) {
   const klemme = (id, x) => Math.max(ZAHL[id].ab, Math.min(HOECHSTENS[id], x)); function zahl(id) { return klemme(id, ZAHL[id].da() + (getippt[id] || 0)); }
   function stelle(id, wert) { // false = Grenze erreicht
     const war = zahl(id), plus = klemme(id, wert) - war; if (!plus && !ZAHL[id].leer?.()) return false;
-    getippt[id] = (getippt[id] || 0) + plus; zeige(); ZAHL[id].schreib(x => klemme(id, x + plus)).then(() => { getippt[id] -= plus; zeige(); }); return true;
+    getippt[id] = (getippt[id] || 0) + plus; zeige(); if (wartet[id]) return true; wartet[id] = true; let teil = null;
+    const nimm = () => { wartet[id] = false; return teil = getippt[id]; };
+    ZAHL[id].schreib(x => klemme(id, x + nimm())).then(() => { getippt[id] -= teil ?? nimm(); zeige(); }); return true; // teil null: Speichern ging nicht, dann zeigt das Feld wieder den alten Wert
   }
   const feldZu = () => { if (document.activeElement?.matches('#feld input')) document.activeElement.blur(); }; // speichert erst, was im Feld steht
   const naechste = (x, hin, w) => (hin > 0 ? Math.floor(x / w) + 1 : Math.ceil(x / w) - 1) * w; // naechste runde Zahl
@@ -122,7 +124,7 @@ export function tagesweg(h) {
   $('ziele').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') stelle('ziel', +e.target.textContent); });
 
   for (const [i, id, mal] of [['wege', 'schritte', 1], ['stunden', 'minuten', 60]]) $(i).addEventListener('click', e => { if (e.target.tagName === 'BUTTON') stelle(id, parseInt(e.target.textContent.replace('.', '')) * mal); });
-  const satzNeu = satz => h.trage('abend', x => ({ ...leseAbend(x), satz }));
+  const satzNeu = satz => { satzOffen = satz; zeige(); h.trage('abend', x => ({ ...leseAbend(x), satz })).then(() => { if (satzOffen === satz) satzOffen = null; zeige(); }); };
   $('tagwort').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') satzNeu(e.target.getAttribute('aria-pressed') === 'true' ? '' : e.target.textContent); });
 
   // ---- Schreiben geht weiter: See, Weg, Feuer. Speichert beim Verlassen des Felds ----
@@ -134,7 +136,7 @@ export function tagesweg(h) {
   }
   function abend() {
     const satz = $('satz').value.trim(), s = zahlAus('std'), m = zahlAus('min'), leer = s === null && m === null, minuten = (s ?? 0) * 60 + (m ?? 0);
-    const war = h.tag().heute.abend.satz; if (satz ? satz !== war : eigen(war)) satzNeu(satz);
+    const war = satzOffen ?? h.tag().heute.abend.satz; if (satz ? satz !== war : eigen(war)) satzNeu(satz);
     if (!leer && !(minuten <= 1440)) return falsch(24);
     if (!leer) { if (minuten !== zahl('minuten') || ZAHL.minuten.leer()) stelle('minuten', minuten); } else if (!ZAHL.minuten.leer()) h.trage('abend', x => ({ ...leseAbend(x), minuten: null }));
     zeige();

@@ -1,4 +1,4 @@
-// Ablauf: Ankunft, Name, Frage, Vers, Start-Zahl, Startdatum, dann jeden Tag 1 Knopf. Der Stand liegt nur auf diesem Geraet (speicher.js).
+// Ablauf: Ankunft, Name, Frage, Vers, Start-Zahl mit Startdatum, dann jeden Tag 1 Knopf. Der Stand liegt nur auf diesem Geraet (speicher.js).
 import { bauWelt } from './welt.js';
 import { ton } from './ton.js';
 import * as S from './speicher.js';
@@ -141,13 +141,13 @@ function rissSatz() {
 }
 function zeige(schritt) {
   Z.schritt = schritt;
-  for (const n of ['name', 'warum', 'vers', 'gebete', 'start']) $('s-' + n).hidden = n !== schritt;
+  for (const n of ['name', 'warum', 'vers', 'gebete']) $('s-' + n).hidden = n !== schritt;
   const welt = schritt === 'welt', da = schritt !== 'ankunft' && schritt !== 'name';
   $('unten').hidden = $('oben').hidden = $('prozent').hidden = $('leiste').hidden = !welt; if (!welt) $('feld').hidden = true; $('test').hidden = !(welt && TEST); $('amlicht').hidden = !da;
   $('wer').textContent = Z.name || 'dein Licht'; $('worte').textContent = Z.warum ? `Du sagst: „${Z.warum}“` : ''; $('worte').hidden = !Z.warum;
   $('welt').style.pointerEvents = welt ? '' : 'none'; welt ? weg.gehe('wiese', true) : heben(.25); hell(d ? d.s.licht : 5); stand();
-  if (schritt === 'name' || schritt === 'warum') $(schritt).focus({ preventScroll: true });
-  if (schritt === 'start') $('start').value = $('start').max = heute();
+  if (schritt === 'name') $('name').focus({ preventScroll: true }); // bei „Warum“ keine Tastatur: 3 Antworten stehen zum Antippen da
+  if (schritt === 'gebete') $('start').value = $('start').max = heute();
   if (welt) { spaeter(1800, () => $('hinweis').classList.add('an')); spaeter(8500, () => $('hinweis').classList.remove('an')); }
 }
 // Zahl laeuft in 0,1er-Schritten, die Welt folgt weich
@@ -161,7 +161,7 @@ function zaehle(bis, dann) {
 function ruhe() { uhrenAus(); nachZahl = null; $('weg').classList.remove('an'); $('weg').textContent = ''; $('hinweis').classList.remove('an'); document.body.classList.remove('still'); frei = true; }
 
 function ankunft() {
-  ruhe(); spuren.clear(); d = null; T = LEER; offen.clear(); wegHell(0, 0, false); Z = { ...neu(), ton: Z.ton }; $('name').value = $('warum').value = '';
+  ruhe(); spuren.clear(); d = null; T = LEER; offen.clear(); wegHell(0, 0, false); Z = { ...neu(), ton: Z.ton }; $('name').value = $('warum').value = ''; $('s-warum').classList.remove('schreibt');
   W.z.welle = 0; W.ort('wiese', true); zeige('ankunft'); spuren.delete('heben'); W.z.heben = .25; W.z.ankunft = 0;
   gleite('ankunft', ruhig ? 600 : 7000, t => W.z.ankunft = ruhig ? 1 : weich(t), () => { zeige('name'); offline(); });
 }
@@ -186,11 +186,14 @@ async function setze(fn) { if (!await aendere(fn)) return; ruhe(); spuren.delete
 // ---- Knoepfe ----
 const weiter = (id, feld, fn) => $(id).querySelector('form').addEventListener('submit', e => { e.preventDefault(); ton.an(Z.ton); $(feld).blur(); fn($(feld).value.trim()); });
 weiter('s-name', 'name', v => { Z.name = v; zeige('warum'); });
-weiter('s-warum', 'warum', v => { Z.warum = v; zeige('vers'); ton.vers(); });
-weiter('s-start', 'start', einrichten);
+const antwort = v => { Z.warum = v; zeige('vers'); ton.vers(); };
+weiter('s-warum', 'warum', antwort);
+$('antworten').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') { ton.an(Z.ton); antwort(e.target.textContent); } });
+$('warum').addEventListener('focus', () => $('s-warum').classList.add('schreibt')); // beim Schreiben gehen die Antworten weg, sonst liegt das Feld unter der Tastatur
+$('warum').addEventListener('blur', () => setTimeout(() => $('s-warum').classList.toggle('schreibt', !!$('warum').value || document.activeElement === $('warum')), 300)); // spaeter, sonst rutscht „Weiter“ unter dem Tipp weg
 $('warum').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); } });
 $('vers-weiter').addEventListener('click', () => zeige('gebete'));
-document.querySelector('.zahlen').addEventListener('click', e => { const n = +e.target.textContent; if (e.target.tagName === 'BUTTON' && n) { Z.ziel = n; zeige('start'); } });
+document.querySelector('.zahlen').addEventListener('click', e => { const n = +e.target.textContent; if (e.target.tagName === 'BUTTON' && n && $('start').reportValidity()) { Z.ziel = n; einrichten($('start').value); } }); // Datum leer = heute
 $('gebetet').addEventListener('click', gebetet);
 // Nach dem Oeffnen darf erst ein Tipp den Ton starten. Auch nach einer Unterbrechung (Diktat, Anruf) holt ihn der naechste Tipp zurueck. 4 Arten, weil nicht jeder Browser jede als Tipp zaehlt
 for (const art of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(art, e => { if (art === 'keydown' && e.target.matches?.('input,textarea')) return; if (Z.ton && (d || ton.zustand() !== 'aus')) ton.tipp(); }, true);
